@@ -24,76 +24,62 @@ const detectFormat = (url = '') => {
 
 const SAMPLE_MOVIES = [
   {
-    id: 'm1',
-    title: 'Big Buck Bunny',
-    type: 'Movie',
-    description: 'A giant rabbit with a heart bigger than himself decides to teach three bullying rodents a lesson they will never forget.',
-    poster: 'https://peach.blender.org/wp-content/uploads/title_anouncement.jpg?x11217',
-    backdrop: 'https://peach.blender.org/wp-content/uploads/bbb-splash.png',
-    trailerUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
-    year: 2024,
-    language: 'English',
-    genre: 'Adventure',
-    rating: 8.4,
-    cast: 'Sacha Goedegebure, Frank, Rinky',
-    featured: true,
-    trending: true,
-    enabled: true,
-    sources: [
-      { label: 'Big Buck Bunny MP4', quality: '1080p', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4' }
-    ],
-    subtitles: [],
-    seasons: []
-  },
-  {
-    id: 'm2',
-    title: 'Sintel: The Dragon Quest',
-    type: 'Movie',
-    description: 'A lonely young woman travels across treacherous lands in search of her lost baby dragon.',
-    poster: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/8f/Sintel_poster.jpg/640px-Sintel_poster.jpg',
-    backdrop: 'https://durian.blender.org/wp-content/uploads/2010/06/05.8b_comp_000272.jpg',
-    trailerUrl: '',
-    year: 2025,
-    language: 'Telugu',
-    genre: 'Action',
-    rating: 8.9,
-    cast: 'Halina Reijn, Thom Hoffman',
-    featured: true,
-    trending: true,
-    enabled: true,
-    sources: [
-      { label: 'Sintel Direct MP4', quality: '1080p', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4' }
-    ],
-    subtitles: [],
-    seasons: []
-  },
-  {
-    id: 'm3',
-    title: 'Tears of Steel',
-    type: 'Web Series',
-    description: 'In a dystopian Amsterdam, a group of scientists and soldiers fight to save humanity from rogue machines.',
-    poster: 'https://mango.blender.org/wp-content/uploads/2013/05/01_thom_celia_bridge.jpg',
-    backdrop: 'https://mango.blender.org/wp-content/uploads/2012/09/03_robot_closeup.jpg',
-    trailerUrl: '',
-    year: 2025,
-    language: 'Hindi',
-    genre: 'Sci-Fi',
-    rating: 8.6,
-    cast: 'Derek de Lint, Sergio Hasselbaink',
-    featured: false,
-    trending: true,
-    enabled: true,
-    sources: [],
-    subtitles: [],
-    seasons: [
+    "id": "m_1797597565746",
+    "title": "ENE Repeat",
+    "type": "Movie",
+    "description": "The gang from Ee Nagaraniki Emaindi is back with Part 2, bringing the same chaos, friendships, and unfiltered love for life, but this time with plenty of unfinished business. As old bonds are tested and new adventures unfold, another unforgettable ride filled with fun, madness, and heartfelt moments begins.",
+    "poster": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTB_e5P9PSzCkY2xw60-i0EptCE3dfUax62YaMbXe23Vw&s=10",
+    "backdrop": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTB_e5P9PSzCkY2xw60-i0EptCE3dfUax62YaMbXe23Vw&s=10",
+    "trailerUrl": "",
+    "year": 2026,
+    "language": "Telugu",
+    "genre": "Comedy",
+    "rating": 8,
+    "cast": "",
+    "featured": true,
+    "trending": false,
+    "enabled": true,
+    "sources": [
       {
-        number: 1,
-        episodes: [
-          { number: 1, title: 'The Bridge', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4', quality: '1080p' },
-          { number: 2, title: 'Memories of Fire', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4', quality: '720p' }
-        ]
+        "label": "Mirror",
+        "quality": "1080p",
+        "url": "https://rd8.seedr.cc/ff_get/1421649/6043919340/www.5MovieRulz.company%20-%20ENE%20Repeat%20%282026%29%201080p%20Telugu%20HQ%20HDRip%20-%20HEVC%20-%20x265%20-%20%28DD%2B5.1%20-%20192Kbps%20%26%20AAC%29%20-%201.5GB%20-%20ESub.mkv?st=UoRKyd2gRMDU-WKuZkDhoQ&e=1797683854"
+      },
+      {
+        "label": "Mirror",
+        "quality": "720p",
+        "url": "https://rd3.seedr.cc/ff_get/1421649/6043919675/www.5MovieRulz.company%20-%20ENE%20Repeat%20%282026%29%20Telugu%20HQ%20HDRip%20-%20x264%20-%20AAC%20-%20700MB%20-%20ESub.mkv?st=PX13kdCFww_9aOvH8wZW5Q&e=1797683890"
       }
-    ]
+    ],
+    "subtitles": [],
+    "seasons": [],
+    "logo": "https://cdn.shopify.com/s/files/1/0723/6884/8953/files/p_ene_title_1.png?v=1794083187"
+  },
+  {
+    "id": "m_1797595286336",
+    "title": "Orijinal",
+    "type": "Movie",
+    "description": "Orijinal is a time-travel story that blends humour, fantasy, thriller, and emotion. At its heart is the unusual bond between two versions of the same person from different timelines, whose unexpected encounter leads to a unique journey of friendship, identity, and fate.",
+    "poster": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10",
+    "backdrop": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10",
+    "trailerUrl": "",
+    "year": 2026,
+    "language": "Telugu",
+    "genre": "Drama",
+    "rating": 8,
+    "cast": "",
+    "featured": true,
+    "trending": false,
+    "enabled": true,
+    "sources": [
+      {
+        "label": "Direct HD",
+        "quality": "1080p",
+        "url": "https://nw35.seedr.cc/ff_get/1421649/6043437882/Mouni%20-%20Orijinal.mp4?st=t2oIsvG8snB89xwgHk-HgQ&e=1797676633"
+      }
+    ],
+    "subtitles": [],
+    "seasons": []
   }
 ];
 
