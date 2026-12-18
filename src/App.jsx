@@ -392,11 +392,10 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   }, [finalUrl, format, useCors, retryCount]);
 
   // Resume watching
-  const handleLoadedMetadata = () => {
-    setIsLoading(false);
-    clearTimeout(bufferTimerRef.current);
+  const syncNativeAudioTracks = () => {
     const v = videoRef.current;
-    if (v && v.audioTracks && v.audioTracks.length > 1) {
+    if (!v || format === 'HLS' || format === 'DASH') return;
+    if (v.audioTracks && v.audioTracks.length > 0) {
       const list = Array.from(v.audioTracks).map((t, idx) => ({
         id: idx,
         label: t.label || t.language || `Audio ${idx + 1}`,
@@ -405,6 +404,13 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
       const enabledIdx = Array.from(v.audioTracks).findIndex((t) => t.enabled);
       setActiveAudioIdx(enabledIdx >= 0 ? enabledIdx : 0);
     }
+  };
+
+  const handleLoadedMetadata = () => {
+    setIsLoading(false);
+    clearTimeout(bufferTimerRef.current);
+    syncNativeAudioTracks();
+    const v = videoRef.current;
     const saved = parseFloat(localStorage.getItem(storageKey) || '0');
     if (v && saved > 5 && saved < (v.duration || Infinity) - 10) {
       v.currentTime = saved;
@@ -531,8 +537,8 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
         onPause={() => setIsPlaying(false)}
         onWaiting={() => setIsLoading(true)}
         onLoadedMetadata={handleLoadedMetadata}
-        onLoadedData={() => { setIsLoading(false); clearTimeout(bufferTimerRef.current); setBufferWarning(false); }}
-        onCanPlay={() => { setIsLoading(false); clearTimeout(bufferTimerRef.current); setBufferWarning(false); }}
+        onLoadedData={() => { setIsLoading(false); clearTimeout(bufferTimerRef.current); setBufferWarning(false); syncNativeAudioTracks(); }}
+        onCanPlay={() => { setIsLoading(false); clearTimeout(bufferTimerRef.current); setBufferWarning(false); syncNativeAudioTracks(); }}
         onPlaying={() => { setIsLoading(false); clearTimeout(bufferTimerRef.current); setBufferWarning(false); }}
         onTimeUpdate={handleTimeUpdate}
         onError={handleVideoError}
@@ -721,16 +727,7 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
                         <button
                           key={i}
                           onClick={() => { setActiveSourceIdx(i); setShowSettings(false); }}
-                          className={`w-full text-left px-2 py-1.5 rounded flex justify-between ${activeSourceIdx === i ? 'bg-amber-500 text-black font-semibold' : 'bg-zinc-800 text-zinc-300'}`}
-                        >
-                          <span>{src.label || src.quality}</span>
-                          <span>{src.quality}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {audioTracks.length > 1 && (
+                {audioTracks.length > 1 ? (
                   <div>
                     <p className="text-zinc-400 mb-1.5 font-medium">Audio Track</p>
                     <div className="space-y-1">
@@ -745,6 +742,15 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
                         </button>
                       ))}
                     </div>
+                  </div>
+                ) : (
+                  <div>
+                    <p className="text-zinc-400 mb-1 font-medium">Audio Track</p>
+                    <p className="text-[11px] text-zinc-500 bg-zinc-800/70 rounded px-2 py-1.5">
+                      {audioTracks.length === 1
+                        ? audioTracks[0].label
+                        : 'Default (Browser hides extra MP4 tracks)'}
+                    </p>
                   </div>
                 )}
                 {subBlobUrls.length > 0 && (
