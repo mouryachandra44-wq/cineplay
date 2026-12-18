@@ -52,145 +52,32 @@ const QUALITIES = ['360p', '480p', '720p', '1080p', '4K'];
  */
 const SAMPLE_MOVIES = [
   {
-    id: 'm1',
-    title: 'Big Buck Bunny',
-    type: 'Movie',
-    description: 'A giant rabbit with a heart bigger than himself decides to teach three bullying rodents a lesson they will never forget.',
-    poster: 'https://peach.blender.org/wp-content/uploads/title_anouncement.jpg?x11217',
-    backdrop: 'https://peach.blender.org/wp-content/uploads/bbb-splash.png',
-    trailerUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
-    year: 2024,
-    language: 'English',
-    genre: 'Adventure',
-    rating: 8.4,
-    cast: 'Sacha Goedegebure, Frank, Rinky',
-    featured: true,
-    trending: true,
-    enabled: true,
-    sources: [
-      { label: 'Big Buck Bunny MP4', quality: '1080p', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4' },
-      { label: 'Big Buck Bunny HLS', quality: '720p', url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8' }
-    ],
-    subtitles: [],
-    seasons: []
-  },
-  {
-    id: 'm2',
-    title: 'Sintel: The Dragon Quest',
-    type: 'Movie',
-    description: 'A lonely young woman travels across treacherous lands in search of her lost baby dragon.',
-    poster: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/8f/Sintel_poster.jpg/640px-Sintel_poster.jpg',
-    backdrop: 'https://durian.blender.org/wp-content/uploads/2010/06/05.8b_comp_000272.jpg',
-    trailerUrl: '',
-    year: 2025,
-    language: 'Telugu',
-    genre: 'Action',
-    rating: 8.9,
-    cast: 'Halina Reijn, Thom Hoffman',
-    featured: true,
-    trending: true,
-    enabled: true,
-    sources: [
-      { label: 'Sintel Direct MP4', quality: '1080p', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4' }
-    ],
-    subtitles: [],
-    seasons: []
-  },
-  {
-    id: 'm3',
-    title: 'Tears of Steel',
-    type: 'Web Series',
-    description: 'In a dystopian Amsterdam, a group of scientists and soldiers fight to save humanity from rogue machines.',
-    poster: 'https://mango.blender.org/wp-content/uploads/2013/05/01_thom_celia_bridge.jpg',
-    backdrop: 'https://mango.blender.org/wp-content/uploads/2012/09/03_robot_closeup.jpg',
-    trailerUrl: '',
-    year: 2025,
-    language: 'Hindi',
-    genre: 'Sci-Fi',
-    rating: 8.6,
-    cast: 'Derek de Lint, Sergio Hasselbaink',
-    featured: false,
-    trending: true,
-    enabled: true,
-    sources: [],
-    subtitles: [],
-    seasons: [
+    "id": "m4",
+    "title": "Vikram Chronicles",
+    "type": "Movie",
+    "description": "An intense high-octane thriller following a former agent dragged back into a covert war.",
+    "poster": "https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=600&q=80",
+    "backdrop": "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=1400&q=80",
+    "trailerUrl": "",
+    "year": 2024,
+    "language": "Tamil",
+    "genre": "Thriller",
+    "rating": 8.7,
+    "cast": "Arjun V, Priya S",
+    "featured": false,
+    "trending": true,
+    "enabled": true,
+    "sources": [
       {
-        number: 1,
-        episodes: [
-          { number: 1, title: 'The Bridge', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4', quality: '1080p' },
-          { number: 2, title: 'Memories of Fire', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4', quality: '720p' }
-        ]
+        "label": "Main Stream",
+        "quality": "1080p",
+        "url": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4"
       }
-    ]
-  },
-  {
-    id: 'm4',
-    title: 'Vikram Chronicles',
-    type: 'Movie',
-    description: 'An intense high-octane thriller following a former agent dragged back into a covert war.',
-    poster: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=600&q=80',
-    backdrop: 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=1400&q=80',
-    trailerUrl: '',
-    year: 2024,
-    language: 'Tamil',
-    genre: 'Thriller',
-    rating: 8.7,
-    cast: 'Arjun V, Priya S',
-    featured: false,
-    trending: true,
-    enabled: true,
-    sources: [
-      { label: 'Main Stream', quality: '1080p', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4' }
     ],
-    subtitles: [],
-    seasons: []
-  },
-  {
-    id: 'm5',
-    title: 'Malabar Nights',
-    type: 'Movie',
-    description: 'A heartfelt drama set along the misty backwaters of Kerala about family, secrets, and redemption.',
-    poster: 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?w=600&q=80',
-    backdrop: 'https://images.unsplash.com/photo-1478720568477-152d9b164e26?w=1400&q=80',
-    trailerUrl: '',
-    year: 2025,
-    language: 'Malayalam',
-    genre: 'Drama',
-    rating: 8.5,
-    cast: 'Karthik M, Ananya R',
-    featured: false,
-    trending: false,
-    enabled: true,
-    sources: [
-      { label: 'HD Stream', quality: '1080p', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4' }
-    ],
-    subtitles: [],
-    seasons: []
-  },
-  {
-    id: 'm6',
-    title: 'Kaveri Rising',
-    type: 'Movie',
-    description: 'A gritty crime saga unfolding across the neon streets of Bengaluru.',
-    poster: 'https://images.unsplash.com/photo-1542204165-65bf26472b9b?w=600&q=80',
-    backdrop: 'https://images.unsplash.com/photo-1440404653325-ab127d49abc1?w=1400&q=80',
-    trailerUrl: '',
-    year: 2024,
-    language: 'Kannada',
-    genre: 'Crime',
-    rating: 8.2,
-    cast: 'Rohan K, Meera N',
-    featured: false,
-    trending: false,
-    enabled: true,
-    sources: [
-      { label: 'HD Stream', quality: '720p', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4' }
-    ],
-    subtitles: [],
-    seasons: []
+    "subtitles": [],
+    "seasons": []
   }
-];
+]
 
 /**
  * Custom Video Player Modal (MP4 / HLS / MPEG-DASH / Direct Download Links)
