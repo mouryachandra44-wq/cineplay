@@ -601,8 +601,15 @@ const MovieRow = ({ title, movies, onSelect, iconType }) => {
 export default function App() {
   const [movies, setMovies] = useState(() => {
     try {
+      const currentHash = JSON.stringify(SAMPLE_MOVIES);
+      const savedHash = localStorage.getItem('cineplay_catalog_hash');
       const saved = localStorage.getItem('cineplay_movies');
-      return saved ? JSON.parse(saved) : SAMPLE_MOVIES;
+      if (savedHash !== currentHash || !saved) {
+        localStorage.setItem('cineplay_catalog_hash', currentHash);
+        localStorage.setItem('cineplay_movies', currentHash);
+        return SAMPLE_MOVIES;
+      }
+      return JSON.parse(saved);
     } catch {
       return SAMPLE_MOVIES;
     }
