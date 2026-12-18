@@ -88,7 +88,9 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   const containerRef = useRef(null);
   const hideTimerRef = useRef(null);
   const [currentEp] = useState(initialEpisode || null);
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [videoError, setVideoError] = useState('');
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(1);
@@ -235,8 +237,16 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
     // Attempt mobile-friendly playback start
     const vid = videoRef.current;
     if (vid) {
-      vid.play().catch(() => {
+      setIsLoading(true);
+      setVideoError('');
+      vid.load();
+      vid.play().then(() => {
+        setIsPlaying(true);
+        setIsLoading(false);
+      }).catch(() => {
+        // Mobile browsers often block unmuted autoplay — keep controls visible for user tap
         setIsPlaying(false);
+        setIsLoading(false);
         setShowControls(true);
       });
     }
@@ -278,12 +288,15 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
       <video
         ref={videoRef}
         src={finalUrl}
-        autoPlay
         playsInline
         webkit-playsinline="true"
-        preload="metadata"
+        x-webkit-airplay="allow"
+        preload="auto"
         onClick={() => { setShowSpeedMenu(false); setShowAudioMenu(false); togglePlay(); }}
-        onPlay={() => setIsPlaying(true)}
+        onLoadStart={() => { setIsLoading(true); setVideoError(''); }}
+        onWaiting={() => setIsLoading(true)}
+        onPlaying={() => { setIsPlaying(true); setIsLoading(false); setVideoError(''); }}
+        onPlay={() => { setIsPlaying(true); setVideoError(''); }}
         onPause={(e) => {
           setIsPlaying(false);
           setShowControls(true);
@@ -291,9 +304,16 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
             localStorage.setItem(progressKey, String(e.currentTarget.currentTime));
           }
         }}
+        onError={() => {
+          setIsLoading(false);
+          setIsPlaying(false);
+          setShowControls(true);
+          setVideoError('Video could not be played on this device. Check the link format (MP4/WebM work best on mobile) or CORS/Proxy URL.');
+        }}
         onLoadedMetadata={(e) => {
           const dur = e.currentTarget.duration || 0;
           setDuration(dur);
+          setIsLoading(false);
           const saved = parseFloat(localStorage.getItem(progressKey) || '0');
           if (saved > 2 && (!dur || saved < dur - 5)) {
             e.currentTarget.currentTime = saved;
@@ -301,7 +321,7 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
           }
           syncAudioTracks();
         }}
-        onCanPlay={syncAudioTracks}
+        onCanPlay={() => { setIsLoading(false); syncAudioTracks(); }}
         onTimeUpdate={(e) => {
           const t = e.currentTarget.currentTime || 0;
           setCurrentTime(t);
@@ -312,6 +332,29 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
         onEnded={() => localStorage.removeItem(progressKey)}
         className="w-full h-full object-contain cursor-pointer"
       />
+
+      {/* Loading Spinner */}
+      {isLoading && !videoError && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
+          <Loader2 className="w-12 h-12 text-[#E50914] animate-spin" />
+        </div>
+      )}
+
+      {/* Visible Error Box */}
+      {videoError && (
+        <div className="absolute inset-x-4 top-20 z-40 max-w-md mx-auto bg-zinc-900/95 border border-red-500/60 rounded-xl p-4 text-center space-y-2 shadow-2xl">
+          <AlertCircle className="w-7 h-7 text-[#E50914] mx-auto" />
+          <p className="text-xs sm:text-sm text-zinc-200">{videoError}</p>
+          <a
+            href={finalUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs text-amber-400 hover:underline font-semibold"
+          >
+            <ExternalLink className="w-3.5 h-3.5" /> Open video link directly
+          </a>
+        </div>
+      )}
 
       {/* Center Overlay Controls (-10s, Play/Pause, +10s) — visible in normal & fullscreen */}
       <div className={`absolute inset-0 z-20 flex items-center justify-center gap-8 sm:gap-16 pointer-events-none transition-opacity duration-300 ${showControls ? 'opacity-100' : 'opacity-0'}`}>
