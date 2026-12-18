@@ -268,6 +268,36 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime || 0)}
         className="w-full h-full object-contain cursor-pointer"
       />
+
+      {/* Center Overlay Controls (-10s, Play/Pause, +10s) — visible in normal & fullscreen */}
+      <div className={`absolute inset-0 z-20 flex items-center justify-center gap-8 sm:gap-16 pointer-events-none transition-opacity duration-300 ${showControls ? 'opacity-100' : 'opacity-0'}`}>
+        <button
+          onClick={(e) => { e.stopPropagation(); skipTime(-10); }}
+          className="pointer-events-auto flex flex-col items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-black/55 hover:bg-black/80 text-white backdrop-blur-sm border border-white/20 transition transform hover:scale-110 active:scale-95 shadow-2xl"
+          title="Backward 10s"
+        >
+          <RotateCcw className="w-6 h-6 sm:w-7 sm:h-7" />
+          <span className="text-[10px] font-bold leading-none mt-0.5">-10s</span>
+        </button>
+
+        <button
+          onClick={(e) => { e.stopPropagation(); togglePlay(); }}
+          className="pointer-events-auto flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#E50914]/90 hover:bg-[#E50914] text-white transition transform hover:scale-110 active:scale-95 shadow-2xl"
+          title={isPlaying ? 'Pause' : 'Play'}
+        >
+          {isPlaying ? <Pause className="w-8 h-8 sm:w-9 sm:h-9 fill-current" /> : <Play className="w-8 h-8 sm:w-9 sm:h-9 fill-current ml-1" />}
+        </button>
+
+        <button
+          onClick={(e) => { e.stopPropagation(); skipTime(10); }}
+          className="pointer-events-auto flex flex-col items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-black/55 hover:bg-black/80 text-white backdrop-blur-sm border border-white/20 transition transform hover:scale-110 active:scale-95 shadow-2xl"
+          title="Forward 10s"
+        >
+          <RotateCw className="w-6 h-6 sm:w-7 sm:h-7" />
+          <span className="text-[10px] font-bold leading-none mt-0.5">+10s</span>
+        </button>
+      </div>
+
       {/* Bottom Progress Bar + Controls (Volume, Speed, Audio/Language, Remaining Time, Fullscreen) */}
       <div className={`absolute bottom-0 inset-x-0 z-30 px-4 sm:px-6 pb-4 pt-12 bg-gradient-to-t from-black/95 via-black/75 to-transparent transition-opacity duration-300 ${showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
         {/* Progress bar row */}
@@ -403,6 +433,93 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
               {isFullscreen ? <Minimize className="w-5 h-5" /> : <Maximize className="w-5 h-5" />}
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Movie Details Modal (Netflix Style)
+ */
+const MovieDetailsModal = ({ movie, onClose, onPlay }) => {
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-4xl bg-[#181818] border border-zinc-800 rounded-2xl overflow-hidden shadow-2xl my-auto"
+      >
+        <button
+          onClick={onClose}
+          className="absolute top-4 right-4 z-10 p-2 rounded-full bg-black/70 hover:bg-[#E50914] text-white transition"
+        >
+          <X className="w-5 h-5" />
+        </button>
+
+        {/* Backdrop */}
+        <div className="relative h-56 sm:h-80">
+          <img src={movie.backdrop || movie.poster} alt={movie.title} className="w-full h-full object-cover" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#181818] via-[#181818]/40 to-transparent" />
+          <div className="absolute bottom-5 left-5 right-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <div className="flex flex-wrap items-center gap-2 text-xs mb-2">
+                <span className="text-emerald-400 font-bold">{Math.round((movie.rating || 8) * 10)}% Match</span>
+                <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200">{movie.year}</span>
+                <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200">{movie.language}</span>
+                <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200">{movie.genre}</span>
+                <span className="px-2 py-0.5 rounded bg-[#E50914] text-white font-semibold">{movie.type}</span>
+              </div>
+              <h2 className="text-2xl sm:text-4xl font-black text-white">{movie.title}</h2>
+            </div>
+            {(movie.sources?.length > 0 || movie.seasons?.[0]?.episodes?.[0]) && (
+              <button
+                onClick={() => onPlay(movie, movie.seasons?.[0]?.episodes?.[0] ? { ...movie.seasons[0].episodes[0], season: movie.seasons[0].number } : null)}
+                className="inline-flex items-center justify-center gap-2 px-7 py-2.5 rounded bg-white hover:bg-white/85 text-black font-bold transition shadow-lg"
+              >
+                <Play className="w-5 h-5 fill-current" /> Play
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="p-5 sm:p-6 space-y-5">
+          <p className="text-zinc-200 text-sm sm:text-base leading-relaxed">{movie.description}</p>
+          {movie.cast && (
+            <p className="text-xs sm:text-sm text-zinc-400">
+              <span className="text-zinc-200 font-semibold">Cast:</span> {movie.cast}
+            </p>
+          )}
+
+          {movie.seasons?.length > 0 && (
+            <div className="space-y-3 pt-3 border-t border-zinc-800">
+              <h3 className="text-white font-bold flex items-center gap-2">
+                <Tv className="w-4 h-4 text-[#E50914]" /> Episodes
+              </h3>
+              {movie.seasons.map((s) => (
+                <div key={s.number} className="space-y-2">
+                  <p className="text-xs text-[#E50914] font-semibold">Season {s.number}</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {s.episodes.map((ep) => (
+                      <button
+                        key={ep.number}
+                        onClick={() => onPlay(movie, { ...ep, season: s.number })}
+                        className="flex items-center justify-between p-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-left transition"
+                      >
+                        <div>
+                          <p className="text-sm text-white font-medium">E{ep.number}. {ep.title}</p>
+                          <p className="text-xs text-zinc-400">{ep.quality || 'HD'} • {detectFormat(ep.url)}</p>
+                        </div>
+                        <Play className="w-4 h-4 text-white fill-current shrink-0" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>
