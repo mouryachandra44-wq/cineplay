@@ -105,11 +105,20 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   const [isPlaying, setIsPlaying] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [volume, setVolume] = useState(1);
+  const [isMuted, setIsMuted] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [showSpeedMenu, setShowSpeedMenu] = useState(false);
+  const [audioTracks, setAudioTracks] = useState([]);
+  const [activeAudioIdx, setActiveAudioIdx] = useState(0);
+  const [showAudioMenu, setShowAudioMenu] = useState(false);
+  const [activeSourceIdx, setActiveSourceIdx] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
-  const activeSource = currentEp
-    ? { label: `S${currentEp.season}E${currentEp.number}`, quality: currentEp.quality || 'HD', url: currentEp.url }
-    : movie.sources?.[0];
+  const allSources = currentEp
+    ? [{ label: `S${currentEp.season}E${currentEp.number}`, quality: currentEp.quality || 'HD', url: currentEp.url }]
+    : (movie.sources || []);
+  const activeSource = allSources[activeSourceIdx] || allSources[0];
   const rawUrl = activeSource?.url || '';
   const finalUrl = proxyUrl && rawUrl && !rawUrl.startsWith(proxyUrl)
     ? `${proxyUrl.replace(/\/$/, '')}/?url=${encodeURIComponent(rawUrl)}`
@@ -142,6 +151,55 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
     } else {
       v.pause();
     }
+    handleMouseMove();
+  };
+
+  const toggleMute = () => {
+    const v = videoRef.current;
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    if (v) v.muted = nextMuted;
+    handleMouseMove();
+  };
+
+  const handleVolumeChange = (e) => {
+    const val = parseFloat(e.target.value);
+    setVolume(val);
+    setIsMuted(val === 0);
+    if (videoRef.current) {
+      videoRef.current.volume = val;
+      videoRef.current.muted = val === 0;
+    }
+    handleMouseMove();
+  };
+
+  const handleSpeedChange = (rate) => {
+    setPlaybackRate(rate);
+    if (videoRef.current) videoRef.current.playbackRate = rate;
+    setShowSpeedMenu(false);
+    handleMouseMove();
+  };
+
+  const syncAudioTracks = () => {
+    const v = videoRef.current;
+    if (!v || !v.audioTracks || v.audioTracks.length === 0) return;
+    const tracks = Array.from(v.audioTracks).map((t, idx) => ({
+      id: idx,
+      label: t.label || t.language || `Audio ${idx + 1}`
+    }));
+    setAudioTracks(tracks);
+    const enabledIdx = Array.from(v.audioTracks).findIndex((t) => t.enabled);
+    setActiveAudioIdx(enabledIdx >= 0 ? enabledIdx : 0);
+  };
+
+  const handleSelectAudioTrack = (idx) => {
+    setActiveAudioIdx(idx);
+    if (videoRef.current?.audioTracks) {
+      Array.from(videoRef.current.audioTracks).forEach((t, i) => {
+        t.enabled = i === idx;
+      });
+    }
+    setShowAudioMenu(false);
     handleMouseMove();
   };
 
@@ -202,44 +260,18 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
         src={finalUrl}
         autoPlay
         playsInline
-        onClick={togglePlay}
+        onClick={() => { setShowSpeedMenu(false); setShowAudioMenu(false); togglePlay(); }}
         onPlay={() => setIsPlaying(true)}
         onPause={() => { setIsPlaying(false); setShowControls(true); }}
-        onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
+        onLoadedMetadata={(e) => { setDuration(e.currentTarget.duration || 0); syncAudioTracks(); }}
+        onCanPlay={syncAudioTracks}
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime || 0)}
         className="w-full h-full object-contain cursor-pointer"
       />
-
-      {/* Netflix-style Center Controls (-10s / Play-Pause / +10s) — works in Fullscreen too */}
-      <div className={`absolute inset-0 z-20 flex items-center justify-center gap-8 sm:gap-14 pointer-events-none transition-opacity duration-300 ${showControls ? 'opacity-100' : 'opacity-0'}`}>
-        <button
-          onClick={() => skipTime(-10)}
-          className="pointer-events-auto flex flex-col items-center justify-center p-3 rounded-full bg-black/50 hover:bg-black/80 text-white hover:text-[#E50914] backdrop-blur-sm transition transform active:scale-95"
-          title="Back 10 seconds"
-        >
-          <RotateCcw className="w-8 h-8 sm:w-10 sm:h-10" />
-          <span className="text-[11px] font-bold mt-0.5">-10s</span>
-        </button>
-        <button
-          onClick={togglePlay}
-          className="pointer-events-auto p-4 sm:p-5 rounded-full bg-black/60 hover:bg-white text-white hover:text-black border border-white/30 backdrop-blur-sm transition shadow-2xl transform active:scale-95"
-          title={isPlaying ? 'Pause' : 'Play'}
-        >
-          {isPlaying ? <Pause className="w-8 h-8 sm:w-10 sm:h-10 fill-current" /> : <Play className="w-8 h-8 sm:w-10 sm:h-10 fill-current ml-0.5" />}
-        </button>
-        <button
-          onClick={() => skipTime(10)}
-          className="pointer-events-auto flex flex-col items-center justify-center p-3 rounded-full bg-black/50 hover:bg-black/80 text-white hover:text-[#E50914] backdrop-blur-sm transition transform active:scale-95"
-          title="Forward 10 seconds"
-        >
-          <RotateCw className="w-8 h-8 sm:w-10 sm:h-10" />
-          <span className="text-[11px] font-bold mt-0.5">+10s</span>
-        </button>
-      </div>
-
-      {/* Bottom Progress Bar + Remaining Time on Right + Fullscreen Button */}
-      <div className={`absolute bottom-0 inset-x-0 z-30 px-4 sm:px-6 pb-4 pt-12 bg-gradient-to-t from-black/95 via-black/70 to-transparent transition-opacity duration-300 ${showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
-        <div className="flex items-center gap-3">
+      {/* Bottom Progress Bar + Controls (Volume, Speed, Audio/Language, Remaining Time, Fullscreen) */}
+      <div className={`absolute bottom-0 inset-x-0 z-30 px-4 sm:px-6 pb-4 pt-12 bg-gradient-to-t from-black/95 via-black/75 to-transparent transition-opacity duration-300 ${showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
+        {/* Progress bar row */}
+        <div className="flex items-center gap-3 mb-3">
           <span className="text-xs text-zinc-300 font-mono shrink-0">{fmtTime(currentTime)}</span>
           <input
             type="range"
@@ -256,13 +288,121 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
           <span className="text-xs text-white font-mono font-semibold shrink-0" title="Time Remaining">
             -{fmtTime(remainingTime)}
           </span>
-          <button
-            onClick={toggleFullscreen}
-            className="p-1.5 rounded-lg text-zinc-200 hover:text-white hover:bg-white/10 transition shrink-0"
-            title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-          >
-            {isFullscreen ? <Minimize className="w-5 h-5" /> : <Maximize className="w-5 h-5" />}
-          </button>
+        </div>
+
+        {/* Action controls row */}
+        <div className="flex items-center justify-between gap-2">
+          {/* Left: Volume */}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={toggleMute}
+              className="p-1.5 rounded-lg text-zinc-200 hover:text-white hover:bg-white/10 transition"
+              title={isMuted ? 'Unmute' : 'Mute'}
+            >
+              {isMuted || volume === 0 ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={isMuted ? 0 : volume}
+              onChange={handleVolumeChange}
+              className="w-20 sm:w-28 h-1 accent-[#E50914] bg-zinc-600 rounded-lg cursor-pointer"
+              title="Volume"
+            />
+          </div>
+
+          {/* Right: Speed, Separate Audio/Language Selector, Fullscreen */}
+          <div className="flex items-center gap-2 sm:gap-3 relative">
+            {/* Speed Selector */}
+            <div className="relative">
+              <button
+                onClick={() => { setShowSpeedMenu((s) => !s); setShowAudioMenu(false); }}
+                className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition"
+                title="Playback Speed"
+              >
+                {playbackRate}x
+              </button>
+              {showSpeedMenu && (
+                <div className="absolute bottom-11 right-0 bg-zinc-900/95 border border-zinc-700 rounded-xl p-2 shadow-2xl min-w-[90px] space-y-1">
+                  <p className="text-[10px] text-zinc-400 px-2 pb-1 font-semibold uppercase">Speed</p>
+                  {[0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) => (
+                    <button
+                      key={rate}
+                      onClick={() => handleSpeedChange(rate)}
+                      className={`w-full text-left px-2.5 py-1 rounded-lg text-xs transition ${playbackRate === rate ? 'bg-[#E50914] text-white font-bold' : 'text-zinc-200 hover:bg-zinc-800'}`}
+                    >
+                      {rate}x
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Separate Audio / Language Selector */}
+            <div className="relative">
+              <button
+                onClick={() => { setShowAudioMenu((a) => !a); setShowSpeedMenu(false); }}
+                className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition"
+                title="Audio / Language"
+              >
+                <Globe className="w-4 h-4" />
+                <span className="hidden sm:inline">
+                  {audioTracks.length > 0
+                    ? audioTracks[activeAudioIdx]?.label
+                    : (activeSource?.label || movie.language || 'Audio')}
+                </span>
+              </button>
+              {showAudioMenu && (
+                <div className="absolute bottom-11 right-0 bg-zinc-900/95 border border-zinc-700 rounded-xl p-2 shadow-2xl min-w-[160px] space-y-1">
+                  {audioTracks.length > 0 && (
+                    <>
+                      <p className="text-[10px] text-zinc-400 px-2 pb-1 font-semibold uppercase">Audio Tracks</p>
+                      {audioTracks.map((t) => (
+                        <button
+                          key={t.id}
+                          onClick={() => handleSelectAudioTrack(t.id)}
+                          className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between ${activeAudioIdx === t.id ? 'bg-[#E50914] text-white font-bold' : 'text-zinc-200 hover:bg-zinc-800'}`}
+                        >
+                          <span className="truncate">{t.label}</span>
+                          {activeAudioIdx === t.id && <Check className="w-3.5 h-3.5 shrink-0" />}
+                        </button>
+                      ))}
+                    </>
+                  )}
+                  {allSources.length > 1 && (
+                    <>
+                      <p className="text-[10px] text-zinc-400 px-2 pt-1 pb-1 font-semibold uppercase">Language / Source</p>
+                      {allSources.map((src, i) => (
+                        <button
+                          key={i}
+                          onClick={() => { setActiveSourceIdx(i); setShowAudioMenu(false); }}
+                          className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between ${activeSourceIdx === i ? 'bg-[#E50914] text-white font-bold' : 'text-zinc-200 hover:bg-zinc-800'}`}
+                        >
+                          <span className="truncate">{src.label || `Source ${i + 1}`}</span>
+                          <span className="text-[10px] opacity-80">{src.quality}</span>
+                        </button>
+                      ))}
+                    </>
+                  )}
+                  {audioTracks.length === 0 && allSources.length <= 1 && (
+                    <p className="text-[11px] text-zinc-400 px-2 py-1">
+                      Default: {movie.language || 'Original'}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <button
+              onClick={toggleFullscreen}
+              className="p-1.5 rounded-lg text-zinc-200 hover:text-white hover:bg-white/10 transition shrink-0"
+              title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+            >
+              {isFullscreen ? <Minimize className="w-5 h-5" /> : <Maximize className="w-5 h-5" />}
+            </button>
+          </div>
         </div>
       </div>
     </div>
