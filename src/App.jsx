@@ -727,6 +727,15 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
                         <button
                           key={i}
                           onClick={() => { setActiveSourceIdx(i); setShowSettings(false); }}
+                          className={`w-full text-left px-2 py-1.5 rounded flex justify-between ${activeSourceIdx === i ? 'bg-amber-500 text-black font-semibold' : 'bg-zinc-800 text-zinc-300'}`}
+                        >
+                          <span>{src.label || src.quality}</span>
+                          <span>{src.quality}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {audioTracks.length > 1 ? (
                   <div>
                     <p className="text-zinc-400 mb-1.5 font-medium">Audio Track</p>
