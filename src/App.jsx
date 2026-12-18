@@ -228,6 +228,8 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   const [useCors, setUseCors] = useState(true);
   const [retryCount, setRetryCount] = useState(0);
   const [subBlobUrls, setSubBlobUrls] = useState([]);
+  const [audioTracks, setAudioTracks] = useState([]);
+  const [activeAudioIdx, setActiveAudioIdx] = useState(0);
 
   const activeSource = allSources[activeSourceIdx];
   const rawUrl = activeSource?.url || '';
@@ -278,6 +280,8 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
     setIsLoading(true);
     setErrorMsg('');
     setBufferWarning(false);
+    setAudioTracks([]);
+    setActiveAudioIdx(0);
 
     // Cleanup previous instances
     if (hlsRef.current) {
@@ -306,7 +310,26 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
             hls.loadSource(finalUrl);
             hls.attachMedia(video);
             hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
+              if (hls.audioTracks && hls.audioTracks.length > 0) {
+                setAudioTracks(
+                  hls.audioTracks.map((t, idx) => ({
+                    id: idx,
+                    label: t.name || t.lang || `Audio ${idx + 1}`,
+                  }))
+                );
+                setActiveAudioIdx(hls.audioTrack >= 0 ? hls.audioTrack : 0);
+              }
               video.play().catch(() => {});
+            });
+            hls.on(window.Hls.Events.AUDIO_TRACKS_UPDATED, () => {
+              if (hls.audioTracks && hls.audioTracks.length > 0) {
+                setAudioTracks(
+                  hls.audioTracks.map((t, idx) => ({
+                    id: idx,
+                    label: t.name || t.lang || `Audio ${idx + 1}`,
+                  }))
+                );
+              }
             });
             hls.on(window.Hls.Events.ERROR, (_, data) => {
               if (data.fatal) {
@@ -324,6 +347,21 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
           const player = window.dashjs.MediaPlayer().create();
           dashRef.current = player;
           player.initialize(video, finalUrl, true);
+          player.on(window.dashjs.MediaPlayer.events.STREAM_INITIALIZED, () => {
+            const tracks = player.getTracksFor('audio') || [];
+            if (tracks.length > 0) {
+              setAudioTracks(
+                tracks.map((t, idx) => ({
+                  id: idx,
+                  label: t.labels?.[0]?.text || t.lang || `Audio ${idx + 1}`,
+                  raw: t,
+                }))
+              );
+              const current = player.getCurrentTrackFor('audio');
+              const activeIdx = tracks.findIndex((t) => t === current);
+              setActiveAudioIdx(activeIdx >= 0 ? activeIdx : 0);
+            }
+          });
         } else {
           // Direct MP4 / WebM / MKV / Direct Download Link
           video.src = finalUrl;
@@ -357,11 +395,36 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   const handleLoadedMetadata = () => {
     setIsLoading(false);
     clearTimeout(bufferTimerRef.current);
-    const saved = parseFloat(localStorage.getItem(storageKey) || '0');
-    if (videoRef.current && saved > 5 && saved < (videoRef.current.duration || Infinity) - 10) {
-      videoRef.current.currentTime = saved;
+    const v = videoRef.current;
+    if (v && v.audioTracks && v.audioTracks.length > 1) {
+      const list = Array.from(v.audioTracks).map((t, idx) => ({
+        id: idx,
+        label: t.label || t.language || `Audio ${idx + 1}`,
+      }));
+      setAudioTracks(list);
+      const enabledIdx = Array.from(v.audioTracks).findIndex((t) => t.enabled);
+      setActiveAudioIdx(enabledIdx >= 0 ? enabledIdx : 0);
     }
-    setDuration(videoRef.current?.duration || 0);
+    const saved = parseFloat(localStorage.getItem(storageKey) || '0');
+    if (v && saved > 5 && saved < (v.duration || Infinity) - 10) {
+      v.currentTime = saved;
+    }
+    setDuration(v?.duration || 0);
+  };
+
+  const handleSelectAudioTrack = (idx) => {
+    setActiveAudioIdx(idx);
+    if (hlsRef.current && format === 'HLS') {
+      hlsRef.current.audioTrack = idx;
+    } else if (dashRef.current && format === 'DASH') {
+      const track = audioTracks[idx]?.raw;
+      if (track) dashRef.current.setCurrentTrack(track);
+    } else if (videoRef.current?.audioTracks) {
+      Array.from(videoRef.current.audioTracks).forEach((t, i) => {
+        t.enabled = i === idx;
+      });
+    }
+    setShowSettings(false);
   };
 
   const handleTimeUpdate = () => {
@@ -662,6 +725,23 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
                         >
                           <span>{src.label || src.quality}</span>
                           <span>{src.quality}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {audioTracks.length > 1 && (
+                  <div>
+                    <p className="text-zinc-400 mb-1.5 font-medium">Audio Track</p>
+                    <div className="space-y-1">
+                      {audioTracks.map((track) => (
+                        <button
+                          key={track.id}
+                          onClick={() => handleSelectAudioTrack(track.id)}
+                          className={`w-full text-left px-2 py-1.5 rounded flex items-center justify-between ${activeAudioIdx === track.id ? 'bg-amber-500 text-black font-semibold' : 'bg-zinc-800 text-zinc-300'}`}
+                        >
+                          <span className="truncate">{track.label}</span>
+                          {activeAudioIdx === track.id && <Check className="w-3.5 h-3.5 shrink-0" />}
                         </button>
                       ))}
                     </div>
