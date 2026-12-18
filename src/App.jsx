@@ -103,6 +103,9 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   const [activeSourceIdx, setActiveSourceIdx] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' && (window.innerWidth < 768 || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent))
+  );
   const allSources = currentEp
     ? [{ label: `S${currentEp.season}E${currentEp.number}`, quality: currentEp.quality || 'HD', url: currentEp.url }]
     : (movie.sources || []);
@@ -230,6 +233,8 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   };
 
   useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth < 768 || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+    window.addEventListener('resize', onResize);
     const onFsChange = () =>
       setIsFullscreen(Boolean(document.fullscreenElement || document.webkitFullscreenElement));
     document.addEventListener('fullscreenchange', onFsChange);
@@ -251,11 +256,107 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
       });
     }
     return () => {
+      window.removeEventListener('resize', onResize);
       document.removeEventListener('fullscreenchange', onFsChange);
       document.removeEventListener('webkitfullscreenchange', onFsChange);
       clearTimeout(hideTimerRef.current);
     };
   }, [finalUrl]);
+
+  // Dedicated Mobile Player (native controls for smooth iOS/Android playback & fullscreen)
+  if (isMobile) {
+    return (
+      <div className="fixed inset-0 z-50 bg-black flex flex-col justify-between select-none">
+        {/* Mobile Top Bar */}
+        <div className="flex items-center justify-between px-3 py-3 bg-gradient-to-b from-black to-transparent">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button onClick={onClose} className="p-2 rounded-full bg-white/10 text-white shrink-0">
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            <div className="min-w-0">
+              {movie.logo ? (
+                <img src={movie.logo} alt={movie.title} className="h-7 max-w-[140px] object-contain" />
+              ) : (
+                <h2 className="text-white text-sm font-semibold truncate">{movie.title}</h2>
+              )}
+              <p className="text-[11px] text-[#E50914]">{activeSource?.quality || 'HD'} • {detectFormat(rawUrl)}</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="p-2 rounded-full bg-white/10 text-white shrink-0">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Native Mobile Video */}
+        <div className="relative flex-1 flex items-center justify-center bg-black">
+          <video
+            ref={videoRef}
+            src={finalUrl}
+            controls
+            playsInline
+            webkit-playsinline="true"
+            x-webkit-airplay="allow"
+            preload="metadata"
+            onLoadedMetadata={(e) => {
+              const dur = e.currentTarget.duration || 0;
+              setDuration(dur);
+              setIsLoading(false);
+              const saved = parseFloat(localStorage.getItem(progressKey) || '0');
+              if (saved > 2 && (!dur || saved < dur - 5)) {
+                e.currentTarget.currentTime = saved;
+                setCurrentTime(saved);
+              }
+              syncAudioTracks();
+            }}
+            onTimeUpdate={(e) => {
+              const t = e.currentTarget.currentTime || 0;
+              if (t > 2) localStorage.setItem(progressKey, String(t));
+            }}
+            onEnded={() => localStorage.removeItem(progressKey)}
+            onError={() => {
+              setIsLoading(false);
+              setVideoError('Video could not be played on this device. Try opening the link directly below.');
+            }}
+            className="w-full max-h-full bg-black"
+          />
+          {videoError && (
+            <div className="absolute inset-x-4 bottom-4 bg-zinc-900/95 border border-red-500/60 rounded-xl p-3 text-center space-y-1.5">
+              <p className="text-xs text-zinc-200">{videoError}</p>
+              <a href={finalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-amber-400 font-semibold">
+                <ExternalLink className="w-3.5 h-3.5" /> Open video link directly
+              </a>
+            </div>
+          )}
+        </div>
+
+        {/* Mobile Quick Speed & Source Bar */}
+        <div className="flex items-center justify-between gap-2 px-3 py-3 bg-zinc-950 border-t border-zinc-800">
+          <div className="flex items-center gap-1.5 overflow-x-auto">
+            {[0.75, 1, 1.25, 1.5, 2].map((rate) => (
+              <button
+                key={rate}
+                onClick={() => handleSpeedChange(rate)}
+                className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${playbackRate === rate ? 'bg-[#E50914] text-white' : 'bg-zinc-800 text-zinc-300'}`}
+              >
+                {rate}x
+              </button>
+            ))}
+          </div>
+          {allSources.length > 1 && (
+            <select
+              value={activeSourceIdx}
+              onChange={(e) => setActiveSourceIdx(Number(e.target.value))}
+              className="bg-zinc-800 text-white text-xs rounded-lg px-2 py-1.5 outline-none"
+            >
+              {allSources.map((src, i) => (
+                <option key={i} value={i}>{src.label || src.quality}</option>
+              ))}
+            </select>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
