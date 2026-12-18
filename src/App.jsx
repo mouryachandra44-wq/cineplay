@@ -52,6 +52,7 @@ const QUALITIES = ['360p', '480p', '720p', '1080p', '4K'];
  * Default catalog shown to everyone.
  * Use "Copy Catalog JSON" in Admin and paste it here on GitHub so all users see the same movies.
  */
+const CATALOG_VERSION = 'v2';
 const SAMPLE_MOVIES = [
   {
     id: 'm1',
@@ -914,8 +915,14 @@ const MovieRow = ({ title, movies, onSelect, icon }) => {
 export default function App() {
   const [movies, setMovies] = useState(() => {
     try {
+      const savedVersion = localStorage.getItem('cineplay_catalog_version');
       const saved = localStorage.getItem('cineplay_movies');
-      return saved ? JSON.parse(saved) : SAMPLE_MOVIES;
+      if (saved && savedVersion === CATALOG_VERSION) {
+        return JSON.parse(saved);
+      }
+      localStorage.setItem('cineplay_catalog_version', CATALOG_VERSION);
+      localStorage.setItem('cineplay_movies', JSON.stringify(SAMPLE_MOVIES));
+      return SAMPLE_MOVIES;
     } catch {
       return SAMPLE_MOVIES;
     }
