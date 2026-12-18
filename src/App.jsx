@@ -1014,11 +1014,11 @@ export default function App() {
 
   const handleUnlockAdmin = (e) => {
     e.preventDefault();
-    if (pinInput === '1234') {
+    if (pinInput === '6808') {
       setAdminUnlocked(true);
       setPinError('');
     } else {
-      setPinError('Invalid PIN. Hint: 1234');
+      setPinError('Invalid PIN.');
     }
   };
 
@@ -1181,7 +1181,7 @@ export default function App() {
             <form onSubmit={handleUnlockAdmin} className="max-w-sm mx-auto mt-16 bg-zinc-950 border border-zinc-800 rounded-2xl p-6 text-center space-y-4">
               <Shield className="w-10 h-10 text-amber-400 mx-auto" />
               <h2 className="text-xl font-bold text-white">Admin Dashboard</h2>
-              <p className="text-xs text-zinc-400">Enter PIN to manage movies & streams (Default: 1234)</p>
+              <p className="text-xs text-zinc-400">Enter PIN to manage movies & streams</p>
               <input
                 type="password"
                 value={pinInput}
