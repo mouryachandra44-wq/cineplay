@@ -239,19 +239,14 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
       setIsFullscreen(Boolean(document.fullscreenElement || document.webkitFullscreenElement));
     document.addEventListener('fullscreenchange', onFsChange);
     document.addEventListener('webkitfullscreenchange', onFsChange);
-    // Attempt mobile-friendly playback start
-    const vid = videoRef.current;
-    if (vid) {
-      setIsLoading(true);
-      setVideoError('');
-      vid.load();
-      vid.play().then(() => {
+    setVideoError('');
+    setIsLoading(false);
+    // Only auto-start playback on desktop; on mobile let the user tap Play cleanly
+    if (!isMobile && videoRef.current) {
+      videoRef.current.play().then(() => {
         setIsPlaying(true);
-        setIsLoading(false);
       }).catch(() => {
-        // Mobile browsers often block unmuted autoplay — keep controls visible for user tap
         setIsPlaying(false);
-        setIsLoading(false);
         setShowControls(true);
       });
     }
@@ -261,7 +256,7 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
       document.removeEventListener('webkitfullscreenchange', onFsChange);
       clearTimeout(hideTimerRef.current);
     };
-  }, [finalUrl]);
+  }, [finalUrl, isMobile]);
 
   // Dedicated Mobile Player (native controls for smooth iOS/Android playback & fullscreen)
   if (isMobile) {
@@ -290,13 +285,14 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
         {/* Native Mobile Video */}
         <div className="relative flex-1 flex items-center justify-center bg-black">
           <video
+            key={finalUrl}
             ref={videoRef}
             src={finalUrl}
             controls
             playsInline
             webkit-playsinline="true"
             x-webkit-airplay="allow"
-            preload="metadata"
+            preload="auto"
             onLoadedMetadata={(e) => {
               const dur = e.currentTarget.duration || 0;
               setDuration(dur);
