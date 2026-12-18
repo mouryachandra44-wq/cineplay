@@ -913,20 +913,7 @@ const MovieRow = ({ title, movies, onSelect, icon }) => {
  * Main App Component
  */
 export default function App() {
-  const [movies, setMovies] = useState(() => {
-    try {
-      const savedVersion = localStorage.getItem('cineplay_catalog_version');
-      const saved = localStorage.getItem('cineplay_movies');
-      if (saved && savedVersion === CATALOG_VERSION) {
-        return JSON.parse(saved);
-      }
-      localStorage.setItem('cineplay_catalog_version', CATALOG_VERSION);
-      localStorage.setItem('cineplay_movies', JSON.stringify(SAMPLE_MOVIES));
-      return SAMPLE_MOVIES;
-    } catch {
-      return SAMPLE_MOVIES;
-    }
-  });
+  const [movies, setMovies] = useState(SAMPLE_MOVIES);
   const [proxyUrl, setProxyUrl] = useState(() => localStorage.getItem('cineplay_proxy') || '');
   const [view, setView] = useState('home');
   const [adminUnlocked, setAdminUnlocked] = useState(false);
@@ -965,10 +952,6 @@ export default function App() {
   };
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
-
-  useEffect(() => {
-    localStorage.setItem('cineplay_movies', JSON.stringify(movies));
-  }, [movies]);
 
   useEffect(() => {
     localStorage.setItem('cineplay_proxy', proxyUrl);
