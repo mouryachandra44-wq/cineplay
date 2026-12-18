@@ -191,11 +191,29 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   };
 
   const toggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      containerRef.current?.requestFullscreen?.().catch(() => {});
+    const el = containerRef.current;
+    const vid = videoRef.current;
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+      if (el?.requestFullscreen) {
+        el.requestFullscreen().then(() => {
+          screen.orientation?.lock?.('landscape').catch(() => {});
+        }).catch(() => {
+          // iOS Safari fallback: native video fullscreen
+          vid?.webkitEnterFullscreen?.();
+        });
+      } else if (el?.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
+      } else if (vid?.webkitEnterFullscreen) {
+        vid.webkitEnterFullscreen();
+      }
       setIsFullscreen(true);
     } else {
-      document.exitFullscreen?.().catch(() => {});
+      if (document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      } else if (document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
+      screen.orientation?.unlock?.();
       setIsFullscreen(false);
     }
     handleMouseMove();
@@ -210,13 +228,24 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   };
 
   useEffect(() => {
-    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    const onFsChange = () =>
+      setIsFullscreen(Boolean(document.fullscreenElement || document.webkitFullscreenElement));
     document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    // Attempt mobile-friendly playback start
+    const vid = videoRef.current;
+    if (vid) {
+      vid.play().catch(() => {
+        setIsPlaying(false);
+        setShowControls(true);
+      });
+    }
     return () => {
       document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
       clearTimeout(hideTimerRef.current);
     };
-  }, []);
+  }, [finalUrl]);
 
   return (
     <div
@@ -251,6 +280,8 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
         src={finalUrl}
         autoPlay
         playsInline
+        webkit-playsinline="true"
+        preload="metadata"
         onClick={() => { setShowSpeedMenu(false); setShowAudioMenu(false); togglePlay(); }}
         onPlay={() => setIsPlaying(true)}
         onPause={(e) => {
