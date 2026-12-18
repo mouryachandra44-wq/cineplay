@@ -3,28 +3,15 @@ import {
   Play, Pause, Volume2, VolumeX, Maximize, Minimize, Settings,
   Search, Plus, Edit2, Trash2, X, ChevronLeft, ChevronRight,
   Star, Clock, Film, Tv, Shield, Check, AlertCircle, ExternalLink,
+  RotateCcw, RotateCw, Loader2, LogOut,
   SlidersHorizontal, Sparkles, TrendingUp, Calendar, Globe, Link as LinkIcon,
   Copy, RefreshCw
 } from 'lucide-react';
 
-/**
- * Helper: Dynamically load external scripts (HLS.js, DASH.js)
- */
-const loadScript = (src, id) =>
-  new Promise((resolve, reject) => {
-    if (document.getElementById(id)) return resolve();
-    const s = document.createElement('script');
-    s.src = src;
-    s.id = id;
-    s.async = true;
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error(`Failed to load ${src}`));
-    document.head.appendChild(s);
-  });
+const LANGUAGES = ['Telugu', 'Tamil', 'Hindi', 'Malayalam', 'Kannada', 'English'];
+const GENRES = ['Action', 'Drama', 'Sci-Fi', 'Thriller', 'Romance', 'Comedy', 'Horror', 'Adventure', 'Crime'];
+const QUALITIES = ['360p', '480p', '720p', '1080p', '4K'];
 
-/**
- * Helper: Detect video format from URL (supports MP4, M3U8, MPD, and direct download links)
- */
 const detectFormat = (url = '') => {
   const clean = url.split('?')[0].toLowerCase();
   if (clean.endsWith('.m3u8')) return 'HLS';
@@ -35,21 +22,6 @@ const detectFormat = (url = '') => {
   return 'DIRECT';
 };
 
-/**
- * Helper: Convert SRT subtitle text to VTT blob URL
- */
-const srtToVttUrl = (srtText) => {
-  const vtt = 'WEBVTT\n\n' + srtText.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
-  return URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
-};
-
-const LANGUAGES = ['Telugu', 'Tamil', 'Hindi', 'Malayalam', 'Kannada', 'English'];
-const GENRES = ['Action', 'Drama', 'Sci-Fi', 'Thriller', 'Romance', 'Comedy', 'Horror', 'Adventure', 'Crime'];
-const QUALITIES = ['360p', '480p', '720p', '1080p', '4K'];
-
-/**
- * Initial sample catalog (persisted in localStorage)
- */
 const SAMPLE_MOVIES = [
   {
     id: 'm1',
@@ -68,8 +40,7 @@ const SAMPLE_MOVIES = [
     trending: true,
     enabled: true,
     sources: [
-      { label: 'Big Buck Bunny MP4', quality: '1080p', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4' },
-      { label: 'Big Buck Bunny HLS', quality: '720p', url: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8' }
+      { label: 'Big Buck Bunny MP4', quality: '1080p', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4' }
     ],
     subtitles: [],
     seasons: []
@@ -123,698 +94,91 @@ const SAMPLE_MOVIES = [
         ]
       }
     ]
-  },
-  {
-    id: 'm4',
-    title: 'Vikram Chronicles',
-    type: 'Movie',
-    description: 'An intense high-octane thriller following a former agent dragged back into a covert war.',
-    poster: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=600&q=80',
-    backdrop: 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=1400&q=80',
-    trailerUrl: '',
-    year: 2024,
-    language: 'Tamil',
-    genre: 'Thriller',
-    rating: 8.7,
-    cast: 'Arjun V, Priya S',
-    featured: false,
-    trending: true,
-    enabled: true,
-    sources: [
-      { label: 'Main Stream', quality: '1080p', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4' }
-    ],
-    subtitles: [],
-    seasons: []
-  },
-  {
-    id: 'm5',
-    title: 'Malabar Nights',
-    type: 'Movie',
-    description: 'A heartfelt drama set along the misty backwaters of Kerala about family, secrets, and redemption.',
-    poster: 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?w=600&q=80',
-    backdrop: 'https://images.unsplash.com/photo-1478720568477-152d9b164e26?w=1400&q=80',
-    trailerUrl: '',
-    year: 2025,
-    language: 'Malayalam',
-    genre: 'Drama',
-    rating: 8.5,
-    cast: 'Karthik M, Ananya R',
-    featured: false,
-    trending: false,
-    enabled: true,
-    sources: [
-      { label: 'HD Stream', quality: '1080p', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4' }
-    ],
-    subtitles: [],
-    seasons: []
-  },
-  {
-    id: 'm6',
-    title: 'Kaveri Rising',
-    type: 'Movie',
-    description: 'A gritty crime saga unfolding across the neon streets of Bengaluru.',
-    poster: 'https://images.unsplash.com/photo-1542204165-65bf26472b9b?w=600&q=80',
-    backdrop: 'https://images.unsplash.com/photo-1440404653325-ab127d49abc1?w=1400&q=80',
-    trailerUrl: '',
-    year: 2024,
-    language: 'Kannada',
-    genre: 'Crime',
-    rating: 8.2,
-    cast: 'Rohan K, Meera N',
-    featured: false,
-    trending: false,
-    enabled: true,
-    sources: [
-      { label: 'HD Stream', quality: '720p', url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4' }
-    ],
-    subtitles: [],
-    seasons: []
   }
 ];
 
-/**
- * Custom Video Player Modal (MP4 / HLS / MPEG-DASH / Direct Download Links)
- */
 const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   const videoRef = useRef(null);
-  const hlsRef = useRef(null);
-  const dashRef = useRef(null);
-  const containerRef = useRef(null);
-  const hideTimerRef = useRef(null);
-  const bufferTimerRef = useRef(null);
-
-  const [currentEp, setCurrentEp] = useState(initialEpisode || null);
-  const allSources = useMemo(() => {
-    if (currentEp) {
-      return [{ label: `S${currentEp.season}E${currentEp.number}: ${currentEp.title}`, quality: currentEp.quality || 'HD', url: currentEp.url }];
-    }
-    return movie.sources || [];
-  }, [movie, currentEp]);
-
-  const [activeSourceIdx, setActiveSourceIdx] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState('');
-  const [bufferWarning, setBufferWarning] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [volume, setVolume] = useState(1);
-  const [isMuted, setIsMuted] = useState(false);
-  const [playbackRate, setPlaybackRate] = useState(1);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [showControls, setShowControls] = useState(true);
-  const [showSettings, setShowSettings] = useState(false);
-  const [activeSubIdx, setActiveSubIdx] = useState(-1);
-  const [useCors, setUseCors] = useState(true);
-  const [retryCount, setRetryCount] = useState(0);
-  const [subBlobUrls, setSubBlobUrls] = useState([]);
-
-  const activeSource = allSources[activeSourceIdx];
+  const [currentEp] = useState(initialEpisode || null);
+  const activeSource = currentEp
+    ? { label: `S${currentEp.season}E${currentEp.number}`, quality: currentEp.quality || 'HD', url: currentEp.url }
+    : movie.sources?.[0];
   const rawUrl = activeSource?.url || '';
   const finalUrl = proxyUrl && rawUrl && !rawUrl.startsWith(proxyUrl)
     ? `${proxyUrl.replace(/\/$/, '')}/?url=${encodeURIComponent(rawUrl)}`
     : rawUrl;
-  const format = detectFormat(rawUrl);
-  const storageKey = `cineplay_progress_${movie.id}_${currentEp ? `s${currentEp.season}e${currentEp.number}` : 'main'}`;
-
-  // Prepare subtitles
-  useEffect(() => {
-    let urls = [];
-    const loadSubs = async () => {
-      const result = [];
-      for (const sub of movie.subtitles || []) {
-        if (sub.url?.toLowerCase().endsWith('.srt')) {
-          try {
-            const res = await fetch(sub.url);
-            const text = await res.text();
-            const blobUrl = srtToVttUrl(text);
-            urls.push(blobUrl);
-            result.push({ ...sub, resolvedUrl: blobUrl });
-          } catch {
-            result.push({ ...sub, resolvedUrl: sub.url });
-          }
-        } else {
-          result.push({ ...sub, resolvedUrl: sub.url });
-        }
-      }
-      setSubBlobUrls(result);
-    };
-    loadSubs();
-    return () => {
-      urls.forEach((u) => URL.revokeObjectURL(u));
-    };
-  }, [movie.subtitles]);
-
-  // Initialize playback engine
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !finalUrl) {
-      setErrorMsg('No playable video URL found.');
-      setIsLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    setIsLoading(true);
-    setErrorMsg('');
-    setBufferWarning(false);
-
-    // Cleanup previous instances
-    if (hlsRef.current) {
-      hlsRef.current.destroy();
-      hlsRef.current = null;
-    }
-    if (dashRef.current) {
-      dashRef.current.reset();
-      dashRef.current = null;
-    }
-
-    // Buffering warning after 15 seconds
-    clearTimeout(bufferTimerRef.current);
-    bufferTimerRef.current = setTimeout(() => {
-      if (!cancelled) setBufferWarning(true);
-    }, 15000);
-
-    const startPlayback = async () => {
-      try {
-        if (format === 'HLS') {
-          await loadScript('https://cdn.jsdelivr.net/npm/hls.js@latest', 'hls-js-cdn');
-          if (cancelled) return;
-          if (window.Hls && window.Hls.isSupported()) {
-            const hls = new window.Hls({ maxBufferLength: 60, maxMaxBufferLength: 120 });
-            hlsRef.current = hls;
-            hls.loadSource(finalUrl);
-            hls.attachMedia(video);
-            hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
-              video.play().catch(() => {});
-            });
-            hls.on(window.Hls.Events.ERROR, (_, data) => {
-              if (data.fatal) {
-                setErrorMsg(`HLS playback error: ${data.details || 'Unable to stream source.'}`);
-                setIsLoading(false);
-              }
-            });
-          } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-            video.src = finalUrl;
-            video.play().catch(() => {});
-          }
-        } else if (format === 'DASH') {
-          await loadScript('https://cdn.dashjs.org/latest/dash.all.min.js', 'dash-js-cdn');
-          if (cancelled) return;
-          const player = window.dashjs.MediaPlayer().create();
-          dashRef.current = player;
-          player.initialize(video, finalUrl, true);
-        } else {
-          // Direct MP4 / WebM / MKV / Direct Download Link
-          video.src = finalUrl;
-          video.play().catch(() => {});
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setErrorMsg(err.message || 'Failed to initialize video player.');
-          setIsLoading(false);
-        }
-      }
-    };
-
-    startPlayback();
-
-    return () => {
-      cancelled = true;
-      clearTimeout(bufferTimerRef.current);
-      if (hlsRef.current) {
-        hlsRef.current.destroy();
-        hlsRef.current = null;
-      }
-      if (dashRef.current) {
-        dashRef.current.reset();
-        dashRef.current = null;
-      }
-    };
-  }, [finalUrl, format, useCors, retryCount]);
-
-  // Resume watching
-  const handleLoadedMetadata = () => {
-    setIsLoading(false);
-    clearTimeout(bufferTimerRef.current);
-    const saved = parseFloat(localStorage.getItem(storageKey) || '0');
-    if (videoRef.current && saved > 5 && saved < (videoRef.current.duration || Infinity) - 10) {
-      videoRef.current.currentTime = saved;
-    }
-    setDuration(videoRef.current?.duration || 0);
-  };
-
-  const handleTimeUpdate = () => {
-    if (!videoRef.current) return;
-    const t = videoRef.current.currentTime;
-    setCurrentTime(t);
-    if (t > 5) localStorage.setItem(storageKey, String(t));
-  };
-
-  const handleVideoError = () => {
-    // Automatic CORS fallback for direct download servers
-    if (useCors && format !== 'HLS' && format !== 'DASH') {
-      setUseCors(false);
-      return;
-    }
-    setIsLoading(false);
-    setErrorMsg('Video could not be played. The link may be invalid, blocked by CORS, or require a streaming proxy.');
-  };
-
-  const togglePlay = () => {
-    const v = videoRef.current;
-    if (!v) return;
-    if (v.paused) v.play().catch(() => {});
-    else v.pause();
-  };
-
-  const skip = (sec) => {
-    if (!videoRef.current) return;
-    videoRef.current.currentTime = Math.max(0, Math.min(duration, videoRef.current.currentTime + sec));
-  };
-
-  const toggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      containerRef.current?.requestFullscreen?.();
-      setIsFullscreen(true);
-    } else {
-      document.exitFullscreen?.();
-      setIsFullscreen(false);
-    }
-  };
-
-  const handleMouseMove = () => {
-    setShowControls(true);
-    clearTimeout(hideTimerRef.current);
-    hideTimerRef.current = setTimeout(() => {
-      if (isPlaying && !showSettings) setShowControls(false);
-    }, 3000);
-  };
-
-  // Next episode logic
-  const getNextEpisode = () => {
-    if (!currentEp || !movie.seasons?.length) return null;
-    const s = movie.seasons.find((x) => x.number === currentEp.season);
-    if (!s) return null;
-    const idx = s.episodes.findIndex((e) => e.number === currentEp.number);
-    if (idx >= 0 && idx < s.episodes.length - 1) {
-      return { ...s.episodes[idx + 1], season: s.number };
-    }
-    return null;
-  };
-  const nextEp = getNextEpisode();
-
-  const fmtTime = (sec) => {
-    if (!sec || isNaN(sec)) return '0:00';
-    const m = Math.floor(sec / 60);
-    const s = Math.floor(sec % 60);
-    return `${m}:${s.toString().padStart(2, '0')}`;
-  };
 
   return (
-    <div
-      ref={containerRef}
-      onMouseMove={handleMouseMove}
-      className="fixed inset-0 z-50 bg-black flex flex-col justify-center items-center select-none"
-    >
-      {/* Top Bar */}
-      <div className={`absolute top-0 inset-x-0 z-30 flex items-center justify-between p-4 sm:p-6 bg-gradient-to-b from-black/90 to-transparent transition-opacity duration-300 ${showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
-        <div className="flex items-center gap-3 min-w-0">
-          <button onClick={onClose} className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition">
+    <div className="fixed inset-0 z-50 bg-black flex flex-col justify-center items-center">
+      <div className="absolute top-0 inset-x-0 z-30 flex items-center justify-between p-4 bg-gradient-to-b from-black/90 to-transparent">
+        <div className="flex items-center gap-3">
+          <button onClick={onClose} className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white">
             <ChevronLeft className="w-5 h-5" />
           </button>
-          <div className="min-w-0">
-            <h2 className="text-white font-semibold text-base sm:text-lg truncate">{movie.title}</h2>
-            <p className="text-xs text-amber-400 flex items-center gap-2">
-              <span>{currentEp ? `S${currentEp.season} E${currentEp.number}: ${currentEp.title}` : activeSource?.quality}</span>
-              <span className="px-1.5 py-0.5 rounded bg-white/10 text-zinc-300">{format}</span>
-              {proxyUrl && <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Proxy ON</span>}
-            </p>
+          <div>
+            <h2 className="text-white font-semibold">{movie.title}</h2>
+            <p className="text-xs text-[#E50914]">{activeSource?.quality || 'HD'} • {detectFormat(rawUrl)}</p>
           </div>
         </div>
-        <button onClick={onClose} className="p-2 rounded-full bg-white/10 hover:bg-red-600 text-white transition">
+        <button onClick={onClose} className="p-2 rounded-full bg-white/10 hover:bg-[#E50914] text-white">
           <X className="w-5 h-5" />
         </button>
       </div>
-
-      {/* Video Element */}
       <video
         ref={videoRef}
-        crossOrigin={useCors ? 'anonymous' : undefined}
-        preload="metadata"
+        src={finalUrl}
+        controls
+        autoPlay
         playsInline
-        onClick={togglePlay}
-        onPlay={() => setIsPlaying(true)}
-        onPause={() => setIsPlaying(false)}
-        onWaiting={() => setIsLoading(true)}
-        onLoadedMetadata={handleLoadedMetadata}
-        onLoadedData={() => { setIsLoading(false); clearTimeout(bufferTimerRef.current); setBufferWarning(false); }}
-        onCanPlay={() => { setIsLoading(false); clearTimeout(bufferTimerRef.current); setBufferWarning(false); }}
-        onPlaying={() => { setIsLoading(false); clearTimeout(bufferTimerRef.current); setBufferWarning(false); }}
-        onTimeUpdate={handleTimeUpdate}
-        onError={handleVideoError}
-        onEnded={() => { if (nextEp) setCurrentEp(nextEp); }}
-        className="w-full h-full object-contain cursor-pointer"
-      >
-        {subBlobUrls.map((sub, i) => (
-          <track
-            key={i}
-            kind="subtitles"
-            src={sub.resolvedUrl}
-            label={sub.label || `Sub ${i + 1}`}
-            default={i === activeSubIdx}
-          />
-        ))}
-      </video>
-
-      {/* Loading Spinner */}
-      {isLoading && !errorMsg && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/50 pointer-events-none px-4 text-center">
-          <Loader2 className="w-12 h-12 text-amber-400 animate-spin mb-3" />
-          <p className="text-white text-sm font-medium">Loading stream...</p>
-          {bufferWarning && (
-            <div className="mt-4 max-w-md bg-zinc-900/95 border border-amber-500/40 rounded-xl p-4 pointer-events-auto">
-              <p className="text-xs text-zinc-300 mb-3">
-                This direct link is taking longer than usual. Some download servers require a streaming proxy or block seeking.
-              </p>
-              <div className="flex items-center justify-center gap-2">
-                <button
-                  onClick={() => setRetryCount((c) => c + 1)}
-                  className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-semibold"
-                >
-                  Retry
-                </button>
-                <a
-                  href={rawUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs flex items-center gap-1"
-                >
-                  Open Direct Link <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Error Overlay */}
-      {errorMsg && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/85 p-4">
-          <div className="max-w-md w-full bg-zinc-900 border border-red-500/40 rounded-2xl p-6 text-center">
-            <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-3" />
-            <h3 className="text-white font-semibold text-lg mb-2">Playback Error</h3>
-            <p className="text-zinc-400 text-sm mb-5">{errorMsg}</p>
-            <div className="flex flex-wrap justify-center gap-3">
-              <button
-                onClick={() => { setUseCors(false); setRetryCount((c) => c + 1); }}
-                className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold text-sm"
-              >
-                Retry Without CORS
-              </button>
-              <a
-                href={rawUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white text-sm flex items-center gap-1.5"
-              >
-                Open Link <ExternalLink className="w-4 h-4" />
-              </a>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Controls */}
-      <div className={`absolute bottom-0 inset-x-0 z-30 px-4 sm:px-6 pb-4 sm:pb-6 pt-12 bg-gradient-to-t from-black/95 via-black/70 to-transparent transition-opacity duration-300 ${showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
-        {/* Progress bar */}
-        <div className="flex items-center gap-3 mb-3">
-          <span className="text-xs text-zinc-300 w-10 text-right">{fmtTime(currentTime)}</span>
-          <input
-            type="range"
-            min={0}
-            max={duration || 100}
-            value={currentTime}
-            onChange={(e) => {
-              const val = parseFloat(e.target.value);
-              if (videoRef.current) videoRef.current.currentTime = val;
-              setCurrentTime(val);
-            }}
-            className="flex-1 h-1.5 accent-amber-500 bg-zinc-700 rounded-lg cursor-pointer"
-          />
-          <span className="text-xs text-zinc-300 w-10">{fmtTime(duration)}</span>
-        </div>
-
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 sm:gap-4">
-            <button onClick={togglePlay} className="p-2 rounded-full bg-amber-500 hover:bg-amber-400 text-black transition">
-              {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 fill-current" />}
-            </button>
-            <button onClick={() => skip(-10)} className="p-2 text-zinc-300 hover:text-white transition" title="-10s">
-              <RotateCcw className="w-5 h-5" />
-            </button>
-            <button onClick={() => skip(10)} className="p-2 text-zinc-300 hover:text-white transition" title="+10s">
-              <RotateCw className="w-5 h-5" />
-            </button>
-            <div className="hidden sm:flex items-center gap-2">
-              <button
-                onClick={() => {
-                  const m = !isMuted;
-                  setIsMuted(m);
-                  if (videoRef.current) videoRef.current.muted = m;
-                }}
-                className="text-zinc-300 hover:text-white"
-              >
-                {isMuted || volume === 0 ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
-              </button>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={isMuted ? 0 : volume}
-                onChange={(e) => {
-                  const v = parseFloat(e.target.value);
-                  setVolume(v);
-                  setIsMuted(v === 0);
-                  if (videoRef.current) {
-                    videoRef.current.volume = v;
-                    videoRef.current.muted = v === 0;
-                  }
-                }}
-                className="w-20 accent-amber-500"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 sm:gap-3 relative">
-            {nextEp && (
-              <button
-                onClick={() => setCurrentEp(nextEp)}
-                className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-medium"
-              >
-                Next Ep →
-              </button>
-            )}
-            <button
-              onClick={() => setShowSettings((s) => !s)}
-              className="p-2 text-zinc-300 hover:text-white rounded-lg hover:bg-white/10"
-              title="Settings"
-            >
-              <Settings className="w-5 h-5" />
-            </button>
-            <button
-              onClick={toggleFullscreen}
-              className="p-2 text-zinc-300 hover:text-white rounded-lg hover:bg-white/10"
-              title="Fullscreen"
-            >
-              {isFullscreen ? <Minimize className="w-5 h-5" /> : <Maximize className="w-5 h-5" />}
-            </button>
-
-            {showSettings && (
-              <div className="absolute bottom-12 right-0 w-60 bg-zinc-900/95 border border-zinc-700 rounded-xl p-3 text-xs space-y-3 shadow-2xl">
-                <div>
-                  <p className="text-zinc-400 mb-1.5 font-medium">Speed</p>
-                  <div className="flex flex-wrap gap-1">
-                    {[0.75, 1, 1.25, 1.5, 2].map((r) => (
-                      <button
-                        key={r}
-                        onClick={() => {
-                          setPlaybackRate(r);
-                          if (videoRef.current) videoRef.current.playbackRate = r;
-                        }}
-                        className={`px-2 py-1 rounded ${playbackRate === r ? 'bg-amber-500 text-black font-semibold' : 'bg-zinc-800 text-zinc-300'}`}
-                      >
-                        {r}x
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                {allSources.length > 1 && (
-                  <div>
-                    <p className="text-zinc-400 mb-1.5 font-medium">Quality / Source</p>
-                    <div className="space-y-1">
-                      {allSources.map((src, i) => (
-                        <button
-                          key={i}
-                          onClick={() => { setActiveSourceIdx(i); setShowSettings(false); }}
-                          className={`w-full text-left px-2 py-1.5 rounded flex justify-between ${activeSourceIdx === i ? 'bg-amber-500 text-black font-semibold' : 'bg-zinc-800 text-zinc-300'}`}
-                        >
-                          <span>{src.label || src.quality}</span>
-                          <span>{src.quality}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {subBlobUrls.length > 0 && (
-                  <div>
-                    <p className="text-zinc-400 mb-1.5 font-medium">Subtitles</p>
-                    <button
-                      onClick={() => setActiveSubIdx(-1)}
-                      className={`w-full text-left px-2 py-1 rounded mb-1 ${activeSubIdx === -1 ? 'bg-amber-500 text-black font-semibold' : 'bg-zinc-800 text-zinc-300'}`}
-                    >
-                      Off
-                    </button>
-                    {subBlobUrls.map((sub, i) => (
-                      <button
-                        key={i}
-                        onClick={() => setActiveSubIdx(i)}
-                        className={`w-full text-left px-2 py-1 rounded ${activeSubIdx === i ? 'bg-amber-500 text-black font-semibold' : 'bg-zinc-800 text-zinc-300'}`}
-                      >
-                        {sub.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+        className="w-full h-full object-contain"
+      />
     </div>
   );
 };
 
 /**
- * Movie Details Modal
- */
-const MovieDetailsModal = ({ movie, onClose, onPlay }) => {
-  return (
-    <div className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
-      <div className="relative w-full max-w-4xl bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden shadow-2xl my-auto">
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-4 z-10 p-2 rounded-full bg-black/60 hover:bg-red-600 text-white transition"
-        >
-          <X className="w-5 h-5" />
-        </button>
-
-        {/* Backdrop */}
-        <div className="relative h-56 sm:h-80">
-          <img src={movie.backdrop || movie.poster} alt={movie.title} className="w-full h-full object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/50 to-transparent" />
-          <div className="absolute bottom-5 left-5 right-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-            <div>
-              <div className="flex flex-wrap items-center gap-2 text-xs mb-2">
-                <span className="px-2 py-0.5 rounded bg-amber-500 text-black font-bold">{movie.rating} ★</span>
-                <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200">{movie.year}</span>
-                <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200">{movie.language}</span>
-                <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200">{movie.genre}</span>
-                <span className="px-2 py-0.5 rounded bg-red-600/80 text-white">{movie.type}</span>
-              </div>
-              <h2 className="text-2xl sm:text-4xl font-bold text-white">{movie.title}</h2>
-            </div>
-            {(movie.sources?.length > 0 || movie.seasons?.[0]?.episodes?.[0]) && (
-              <button
-                onClick={() => onPlay(movie, movie.seasons?.[0]?.episodes?.[0] ? { ...movie.seasons[0].episodes[0], season: movie.seasons[0].number } : null)}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold transition shadow-lg"
-              >
-                <Play className="w-5 h-5 fill-current" /> Watch Now
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="p-5 sm:p-6 space-y-5">
-          <p className="text-zinc-300 text-sm sm:text-base leading-relaxed">{movie.description}</p>
-          {movie.cast && (
-            <p className="text-xs sm:text-sm text-zinc-400">
-              <span className="text-zinc-200 font-semibold">Cast & Crew:</span> {movie.cast}
-            </p>
-          )}
-
-          {/* Seasons / Episodes for Web Series */}
-          {movie.seasons?.length > 0 && (
-            <div className="space-y-3 pt-2 border-t border-zinc-800">
-              <h3 className="text-white font-semibold flex items-center gap-2">
-                <Tv className="w-4 h-4 text-amber-400" /> Episodes
-              </h3>
-              {movie.seasons.map((s) => (
-                <div key={s.number} className="space-y-2">
-                  <p className="text-xs text-amber-400 font-semibold">Season {s.number}</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {s.episodes.map((ep) => (
-                      <button
-                        key={ep.number}
-                        onClick={() => onPlay(movie, { ...ep, season: s.number })}
-                        className="flex items-center justify-between p-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-left transition"
-                      >
-                        <div>
-                          <p className="text-sm text-white font-medium">E{ep.number}. {ep.title}</p>
-                          <p className="text-xs text-zinc-400">{ep.quality || 'HD'} • {detectFormat(ep.url)}</p>
-                        </div>
-                        <Play className="w-4 h-4 text-amber-400 fill-current shrink-0" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-/**
- * Horizontal Movie Row
+ * Horizontal Movie Row (Netflix Carousel)
  */
 const MovieRow = ({ title, movies, onSelect, iconType }) => {
   if (!movies.length) return null;
   const renderIcon = () => {
-    if (iconType === 'trending') return <TrendingUp className="w-5 h-5 text-red-500" />;
-    if (iconType === 'calendar') return <Calendar className="w-5 h-5 text-amber-400" />;
-    if (iconType === 'tv') return <Tv className="w-5 h-5 text-amber-400" />;
+    if (iconType === 'trending') return <TrendingUp className="w-4 h-4 text-[#E50914]" />;
+    if (iconType === 'calendar') return <Calendar className="w-4 h-4 text-[#E50914]" />;
+    if (iconType === 'tv') return <Tv className="w-4 h-4 text-[#E50914]" />;
     return null;
   };
   return (
-    <section className="space-y-3">
-      <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2 px-1">
+    <section className="space-y-2.5 group/row">
+      <h2 className="text-base sm:text-xl font-bold text-[#e5e5e5] hover:text-white transition flex items-center gap-2 px-1">
         {renderIcon()}
         {title}
       </h2>
-      <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-3 scrollbar-thin">
+      <div className="flex gap-2 sm:gap-3 overflow-x-auto pb-4 scrollbar-thin">
         {movies.map((m) => (
           <button
             key={m.id}
             onClick={() => onSelect(m)}
-            className="group relative shrink-0 w-36 sm:w-44 md:w-48 text-left focus:outline-none"
+            className="group relative shrink-0 w-44 sm:w-56 md:w-64 text-left focus:outline-none"
           >
-            <div className="relative aspect-[2/3] rounded-xl overflow-hidden bg-zinc-900 border border-zinc-800 group-hover:border-amber-500/70 transition-all duration-300 shadow-lg">
+            <div className="relative aspect-video rounded-md overflow-hidden bg-zinc-900 group-hover:scale-105 group-hover:z-10 transition-all duration-300 shadow-lg">
               <img
-                src={m.poster}
+                src={m.backdrop || m.poster}
                 alt={m.title}
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                className="w-full h-full object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent opacity-80 group-hover:opacity-100 transition-opacity" />
-              <div className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/75 text-amber-400 text-[10px] font-bold flex items-center gap-0.5">
-                <Star className="w-2.5 h-2.5 fill-current" /> {m.rating}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-transparent opacity-70 group-hover:opacity-100 transition-opacity" />
+              <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded-sm bg-[#E50914] text-white text-[9px] font-black tracking-widest uppercase">
+                N
               </div>
-              <div className="absolute bottom-2 left-2 right-2">
-                <p className="text-white text-xs sm:text-sm font-semibold truncate">{m.title}</p>
-                <p className="text-[10px] text-zinc-400 truncate">{m.year} • {m.language}</p>
+              <div className="absolute bottom-2 left-2.5 right-2.5">
+                <p className="text-white text-xs sm:text-sm font-bold truncate drop-shadow">{m.title}</p>
+                <div className="flex items-center gap-1.5 text-[10px] text-zinc-300 mt-0.5">
+                  <span className="text-emerald-400 font-semibold">{Math.round((m.rating || 8) * 10)}% Match</span>
+                  <span>•</span>
+                  <span>{m.year}</span>
+                  <span>•</span>
+                  <span className="truncate">{m.language}</span>
+                </div>
               </div>
             </div>
           </button>
@@ -959,91 +323,116 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-black text-zinc-100 font-sans">
-      {/* Navbar */}
-      <header className="sticky top-0 z-30 bg-black/85 backdrop-blur-md border-b border-zinc-900">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <button onClick={() => setView('home')} className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-red-600 flex items-center justify-center shadow-lg">
-              <Play className="w-4 h-4 text-black fill-current ml-0.5" />
-            </div>
-            <span className="text-xl font-extrabold tracking-tight text-white">
-              Cine<span className="text-amber-400">Play</span>
-            </span>
-          </button>
+    <div className="min-h-screen bg-[#141414] text-zinc-100 font-sans">
+      {/* Netflix Navbar */}
+      <header className="sticky top-0 z-30 bg-gradient-to-b from-black via-black/90 to-transparent backdrop-blur-sm">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-6 sm:gap-10">
+            <button onClick={() => setView('home')} className="flex items-center">
+              <span className="text-2xl sm:text-3xl font-black tracking-tighter text-[#E50914] uppercase">
+                CINEPLAY
+              </span>
+            </button>
+            <nav className="hidden md:flex items-center gap-5 text-sm font-medium">
+              <button
+                onClick={() => { setView('home'); setSearchQuery(''); setFilterLang('All'); setFilterGenre('All'); setFilterYear('All'); }}
+                className={`transition ${view === 'home' ? 'text-white font-bold' : 'text-zinc-300 hover:text-zinc-100'}`}
+              >
+                Home
+              </button>
+              <button
+                onClick={() => { setView('home'); setFilterLang('Telugu'); }}
+                className="text-zinc-300 hover:text-white transition"
+              >
+                Telugu
+              </button>
+              <button
+                onClick={() => { setView('home'); setFilterLang('Hindi'); }}
+                className="text-zinc-300 hover:text-white transition"
+              >
+                Hindi
+              </button>
+              <button
+                onClick={() => { setView('home'); setFilterLang('English'); }}
+                className="text-zinc-300 hover:text-white transition"
+              >
+                English
+              </button>
+            </nav>
+          </div>
 
-          <div className="flex-1 max-w-md hidden sm:block">
-            <div className="relative">
+          <div className="flex items-center gap-3 sm:gap-4">
+            <div className="relative hidden sm:block w-52 lg:w-64">
               <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => { setSearchQuery(e.target.value); setView('home'); }}
-                placeholder="Search movies, series, cast..."
-                className="w-full pl-9 pr-4 py-1.5 rounded-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 text-sm text-white placeholder-zinc-500 outline-none"
+                placeholder="Titles, people, genres"
+                className="w-full pl-9 pr-4 py-1.5 rounded bg-black/70 border border-zinc-700 focus:border-white text-sm text-white placeholder-zinc-400 outline-none transition"
               />
             </div>
-          </div>
-
-          <nav className="flex items-center gap-2">
-            <button
-              onClick={() => setView('home')}
-              className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${view === 'home' ? 'bg-amber-500 text-black' : 'text-zinc-300 hover:bg-zinc-900'}`}
-            >
-              Browse
-            </button>
             <button
               onClick={() => setView('admin')}
-              className={`px-3 py-1.5 rounded-lg text-sm font-medium flex items-center gap-1.5 transition ${view === 'admin' ? 'bg-red-600 text-white' : 'text-zinc-300 hover:bg-zinc-900'}`}
+              className={`px-3 py-1.5 rounded text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition ${view === 'admin' ? 'bg-[#E50914] text-white' : 'bg-zinc-800/80 hover:bg-zinc-700 text-white'}`}
             >
               <Shield className="w-4 h-4" /> Admin
             </button>
-          </nav>
+          </div>
         </div>
       </header>
 
       {/* HOME VIEW */}
       {view === 'home' && (
-        <main className="pb-16">
-          {/* Hero Banner */}
+        <main className="pb-20">
+          {/* Netflix Hero Billboard */}
           {!isFiltering && featuredMovie && (
-            <section className="relative h-[60vh] sm:h-[70vh] w-full overflow-hidden">
+            <section className="relative h-[68vh] sm:h-[82vh] w-full overflow-hidden -mt-16">
               <img
                 src={featuredMovie.backdrop || featuredMovie.poster}
                 alt={featuredMovie.title}
                 className="w-full h-full object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-r from-black via-black/70 to-transparent" />
-              <div className="absolute inset-0 bg-gradient-to-t from-black via-transparent to-black/30" />
-              <div className="absolute bottom-10 left-4 sm:left-10 max-w-2xl space-y-4">
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="px-2 py-0.5 rounded bg-red-600 text-white font-bold uppercase tracking-wider">Featured</span>
-                  <span className="px-2 py-0.5 rounded bg-amber-500 text-black font-bold">{featuredMovie.rating} ★</span>
-                  <span className="text-zinc-300">{featuredMovie.year} • {featuredMovie.language} • {featuredMovie.genre}</span>
+              <div className="absolute inset-0 bg-gradient-to-r from-[#141414] via-[#141414]/60 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#141414] via-transparent to-black/50" />
+              <div className="absolute bottom-20 sm:bottom-28 left-4 sm:left-12 max-w-2xl space-y-4 sm:space-y-5">
+                <div className="flex items-center gap-2 text-xs sm:text-sm font-bold tracking-widest uppercase text-zinc-200">
+                  <span className="text-[#E50914] text-lg font-black">N</span>
+                  <span>{featuredMovie.type === 'Web Series' ? 'SERIES' : 'FILM'}</span>
                 </div>
-                <h1 className="text-3xl sm:text-5xl font-black text-white leading-tight">{featuredMovie.title}</h1>
-                <p className="text-zinc-300 text-sm sm:text-base line-clamp-3">{featuredMovie.description}</p>
-                <div className="flex flex-wrap gap-3 pt-1">
+                <h1 className="text-4xl sm:text-6xl font-black text-white leading-tight drop-shadow-2xl">
+                  {featuredMovie.title}
+                </h1>
+                <div className="flex items-center gap-3 text-xs sm:text-sm text-zinc-200">
+                  <span className="text-emerald-400 font-bold">{Math.round((featuredMovie.rating || 8) * 10)}% Match</span>
+                  <span>{featuredMovie.year}</span>
+                  <span className="px-1.5 py-0.5 border border-zinc-400 rounded-sm text-[11px]">{featuredMovie.language}</span>
+                  <span>{featuredMovie.genre}</span>
+                </div>
+                <p className="text-zinc-200 text-sm sm:text-lg line-clamp-3 drop-shadow">
+                  {featuredMovie.description}
+                </p>
+                <div className="flex flex-wrap gap-3 pt-2">
                   <button
                     onClick={() => setPlayingData({ movie: featuredMovie, episode: featuredMovie.seasons?.[0]?.episodes?.[0] ? { ...featuredMovie.seasons[0].episodes[0], season: featuredMovie.seasons[0].number } : null })}
-                    className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold flex items-center gap-2 transition shadow-lg"
+                    className="px-7 py-2.5 sm:py-3 rounded bg-white hover:bg-white/80 text-black font-bold text-sm sm:text-base flex items-center gap-2 transition shadow-lg"
                   >
-                    <Play className="w-5 h-5 fill-current" /> Watch Now
+                    <Play className="w-5 h-5 fill-current" /> Play
                   </button>
                   <button
                     onClick={() => setSelectedMovie(featuredMovie)}
-                    className="px-6 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold transition backdrop-blur-sm"
+                    className="px-7 py-2.5 sm:py-3 rounded bg-[#6d6d6e]/70 hover:bg-[#6d6d6e]/50 text-white font-bold text-sm sm:text-base flex items-center gap-2 transition backdrop-blur-sm"
                   >
-                    More Info
+                    <AlertCircle className="w-5 h-5" /> More Info
                   </button>
                 </div>
               </div>
             </section>
           )}
 
-          {/* Filters Bar */}
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 mt-6 space-y-8">
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3 bg-zinc-950 border border-zinc-900 p-3 rounded-xl">
+          {/* Filters Bar & Rows */}
+          <div className={`max-w-[1600px] mx-auto px-4 sm:px-8 space-y-8 relative z-10 ${!isFiltering ? '-mt-12 sm:-mt-16' : 'mt-6'}`}>
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 bg-[#181818]/90 backdrop-blur border border-zinc-800 p-3 rounded-lg">
               <div className="sm:hidden w-full relative mb-1">
                 <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
@@ -1051,28 +440,28 @@ export default function App() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search movies..."
-                  className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white outline-none"
+                  className="w-full pl-9 pr-3 py-1.5 rounded bg-zinc-900 border border-zinc-800 text-sm text-white outline-none"
                 />
               </div>
-              <select value={filterLang} onChange={(e) => setFilterLang(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs sm:text-sm text-zinc-200">
+              <select value={filterLang} onChange={(e) => setFilterLang(e.target.value)} className="bg-black border border-zinc-700 rounded px-3 py-1.5 text-xs sm:text-sm text-zinc-200">
                 <option value="All">All Languages</option>
                 {LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
               </select>
-              <select value={filterGenre} onChange={(e) => setFilterGenre(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs sm:text-sm text-zinc-200">
+              <select value={filterGenre} onChange={(e) => setFilterGenre(e.target.value)} className="bg-black border border-zinc-700 rounded px-3 py-1.5 text-xs sm:text-sm text-zinc-200">
                 <option value="All">All Genres</option>
                 {GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
               </select>
-              <select value={filterYear} onChange={(e) => setFilterYear(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs sm:text-sm text-zinc-200">
+              <select value={filterYear} onChange={(e) => setFilterYear(e.target.value)} className="bg-black border border-zinc-700 rounded px-3 py-1.5 text-xs sm:text-sm text-zinc-200">
                 {years.map((y) => <option key={y} value={y}>{y === 'All' ? 'All Years' : y}</option>)}
               </select>
-              <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs sm:text-sm text-zinc-200">
+              <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="bg-black border border-zinc-700 rounded px-3 py-1.5 text-xs sm:text-sm text-zinc-200">
                 <option value="latest">Latest First</option>
                 <option value="rating">Top Rated</option>
               </select>
               {isFiltering && (
                 <button
                   onClick={() => { setSearchQuery(''); setFilterLang('All'); setFilterGenre('All'); setFilterYear('All'); }}
-                  className="ml-auto text-xs text-amber-400 hover:underline"
+                  className="ml-auto text-xs text-[#E50914] font-semibold hover:underline"
                 >
                   Clear Filters
                 </button>
@@ -1082,14 +471,14 @@ export default function App() {
             {isFiltering ? (
               <div>
                 <h2 className="text-lg font-bold text-white mb-4">Results ({filteredMovies.length})</h2>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
                   {filteredMovies.map((m) => (
                     <button key={m.id} onClick={() => setSelectedMovie(m)} className="text-left group">
-                      <div className="relative aspect-[2/3] rounded-xl overflow-hidden bg-zinc-900 border border-zinc-800 group-hover:border-amber-500 transition">
-                        <img src={m.poster} alt={m.title} className="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+                      <div className="relative aspect-video rounded-md overflow-hidden bg-zinc-900 group-hover:scale-105 transition duration-300 shadow-lg">
+                        <img src={m.backdrop || m.poster} alt={m.title} className="w-full h-full object-cover" />
                         <div className="absolute bottom-0 inset-x-0 p-2 bg-gradient-to-t from-black to-transparent">
-                          <p className="text-white text-sm font-semibold truncate">{m.title}</p>
-                          <p className="text-[11px] text-zinc-400">{m.year} • {m.language}</p>
+                          <p className="text-white text-sm font-bold truncate">{m.title}</p>
+                          <p className="text-[11px] text-zinc-300">{m.year} • {m.language}</p>
                         </div>
                       </div>
                     </button>
@@ -1099,8 +488,8 @@ export default function App() {
             ) : (
               <>
                 <MovieRow title="Trending Now" iconType="trending" movies={activeMovies.filter((m) => m.trending)} onSelect={setSelectedMovie} />
-                <MovieRow title="Latest Releases" iconType="calendar" movies={[...activeMovies].sort((a, b) => b.year - a.year)} onSelect={setSelectedMovie} />
-                <MovieRow title="Web Series" iconType="tv" movies={activeMovies.filter((m) => m.type === 'Web Series')} onSelect={setSelectedMovie} />
+                <MovieRow title="New Releases" iconType="calendar" movies={[...activeMovies].sort((a, b) => b.year - a.year)} onSelect={setSelectedMovie} />
+                <MovieRow title="Binge-Worthy Web Series" iconType="tv" movies={activeMovies.filter((m) => m.type === 'Web Series')} onSelect={setSelectedMovie} />
                 {LANGUAGES.map((lang) => (
                   <MovieRow key={lang} title={`${lang} Movies`} movies={activeMovies.filter((m) => m.language === lang && m.type === 'Movie')} onSelect={setSelectedMovie} />
                 ))}
