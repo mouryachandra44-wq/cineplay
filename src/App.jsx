@@ -283,20 +283,21 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
         </div>
 
         {/* Native Mobile Video */}
-        <div className="relative flex-1 flex items-center justify-center bg-black">
+        <div className="relative flex-1 min-h-[240px] w-full flex items-center justify-center bg-black overflow-hidden">
           <video
             key={finalUrl}
             ref={videoRef}
-            src={finalUrl}
             controls
             playsInline
             webkit-playsinline="true"
             x-webkit-airplay="allow"
-            preload="auto"
+            preload="metadata"
+            poster={movie.backdrop || movie.poster || undefined}
             onLoadedMetadata={(e) => {
               const dur = e.currentTarget.duration || 0;
               setDuration(dur);
               setIsLoading(false);
+              setVideoError('');
               const saved = parseFloat(localStorage.getItem(progressKey) || '0');
               if (saved > 2 && (!dur || saved < dur - 5)) {
                 e.currentTarget.currentTime = saved;
@@ -304,19 +305,26 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
               }
               syncAudioTracks();
             }}
+            onPlay={() => { setIsPlaying(true); setVideoError(''); }}
+            onPause={() => setIsPlaying(false)}
             onTimeUpdate={(e) => {
               const t = e.currentTarget.currentTime || 0;
               if (t > 2) localStorage.setItem(progressKey, String(t));
             }}
             onEnded={() => localStorage.removeItem(progressKey)}
-            onError={() => {
+            onError={(e) => {
+              const code = e.currentTarget?.error?.code;
               setIsLoading(false);
-              setVideoError('Video could not be played on this device. Try opening the link directly below.');
+              setVideoError(
+                `Playback failed on mobile${code ? ` (error ${code})` : ''}. Check if the URL is a valid MP4/M3U8 or open it directly below.`
+              );
             }}
-            className="w-full max-h-full bg-black"
-          />
+            className="w-full h-full max-h-[75vh] object-contain bg-black"
+          >
+            <source src={finalUrl} type={detectFormat(rawUrl) === 'WEBM' ? 'video/webm' : 'video/mp4'} />
+          </video>
           {videoError && (
-            <div className="absolute inset-x-4 bottom-4 bg-zinc-900/95 border border-red-500/60 rounded-xl p-3 text-center space-y-1.5">
+            <div className="absolute inset-x-4 bottom-4 bg-zinc-900/95 border border-red-500/60 rounded-xl p-3 text-center space-y-1.5 z-20">
               <p className="text-xs text-zinc-200">{videoError}</p>
               <a href={finalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-amber-400 font-semibold">
                 <ExternalLink className="w-3.5 h-3.5" /> Open video link directly
