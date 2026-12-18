@@ -618,9 +618,9 @@ const MovieDetailsModal = ({ movie, onClose, onPlay }) => {
 };
 
 /**
- * Horizontal Movie Row (Netflix Carousel)
+ * Horizontal Movie Row (7Movies Style Carousel with 01, 02... cards & Top 10 ranks)
  */
-const MovieRow = ({ title, movies, onSelect, iconType }) => {
+const MovieRow = ({ title, movies, onSelect, iconType, ranked = false }) => {
   if (!movies.length) return null;
   const renderIcon = () => {
     if (iconType === 'trending') return <TrendingUp className="w-4 h-4 text-[#E50914]" />;
@@ -629,41 +629,61 @@ const MovieRow = ({ title, movies, onSelect, iconType }) => {
     return null;
   };
   return (
-    <section className="space-y-2.5 group/row">
-      <h2 className="text-base sm:text-xl font-bold text-[#e5e5e5] hover:text-white transition flex items-center gap-2 px-1">
+    <section className="space-y-3 group/row">
+      <h2 className="text-base sm:text-xl font-bold text-white tracking-tight flex items-center gap-2 px-1">
         {renderIcon()}
         {title}
       </h2>
-      <div className="flex gap-2 sm:gap-3 overflow-x-auto pb-4 scrollbar-thin">
-        {movies.map((m) => (
-          <button
-            key={m.id}
-            onClick={() => onSelect(m)}
-            className="group relative shrink-0 w-44 sm:w-56 md:w-64 text-left focus:outline-none"
-          >
-            <div className="relative aspect-video rounded-md overflow-hidden bg-zinc-900 group-hover:scale-105 group-hover:z-10 transition-all duration-300 shadow-lg">
-              <img
-                src={m.backdrop || m.poster}
-                alt={m.title}
-                className="w-full h-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/10 to-transparent opacity-70 group-hover:opacity-100 transition-opacity" />
-              <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded-sm bg-[#E50914] text-white text-[9px] font-black tracking-widest uppercase">
-                N
-              </div>
-              <div className="absolute bottom-2 left-2.5 right-2.5">
-                <p className="text-white text-xs sm:text-sm font-bold truncate drop-shadow">{m.title}</p>
-                <div className="flex items-center gap-1.5 text-[10px] text-zinc-300 mt-0.5">
-                  <span className="text-emerald-400 font-semibold">{Math.round((m.rating || 8) * 10)}% Match</span>
-                  <span>•</span>
-                  <span>{m.year}</span>
-                  <span>•</span>
-                  <span className="truncate">{m.language}</span>
+      <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-4 scrollbar-thin">
+        {movies.map((m, idx) => {
+          const num = String(idx + 1).padStart(2, '0');
+          return (
+            <button
+              key={m.id}
+              onClick={() => onSelect(m)}
+              className={`group relative shrink-0 text-left focus:outline-none ${ranked ? 'flex items-end w-52 sm:w-64' : 'w-44 sm:w-56 md:w-60'}`}
+            >
+              {ranked && (
+                <span
+                  className="text-6xl sm:text-7xl font-black leading-none select-none -mr-3 z-10 text-[#0a0a0c]"
+                  style={{ WebkitTextStroke: '2px rgba(255,255,255,0.45)' }}
+                >
+                  {idx + 1}
+                </span>
+              )}
+              <div className="w-full space-y-2">
+                <div className="relative aspect-video rounded-xl overflow-hidden bg-zinc-900 border border-white/5 group-hover:border-white/25 group-hover:scale-[1.03] transition-all duration-300 shadow-lg">
+                  <img
+                    src={m.backdrop || m.poster}
+                    alt={m.title}
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/20" />
+                  <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/75 backdrop-blur text-[10px] font-bold text-zinc-200 font-mono">
+                    {num}
+                  </div>
+                  {m.year >= 2025 && (
+                    <div className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-white text-black text-[9px] font-bold tracking-wide">
+                      New release
+                    </div>
+                  )}
+                </div>
+                <div className="px-0.5 space-y-0.5">
+                  <p className="text-white text-xs sm:text-sm font-semibold truncate group-hover:text-[#E50914] transition">
+                    {m.title}
+                  </p>
+                  <p className="text-[11px] text-zinc-400 flex items-center gap-1.5">
+                    <span className="text-amber-400 font-semibold">★ {m.rating || 8.0}</span>
+                    <span>·</span>
+                    <span>{m.year}</span>
+                    <span>·</span>
+                    <span>{m.type === 'Web Series' ? 'Show' : 'Movie'}</span>
+                  </p>
                 </div>
               </div>
-            </div>
-          </button>
-        ))}
+            </button>
+          );
+        })}
       </div>
     </section>
   );
@@ -812,40 +832,41 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#141414] text-zinc-100 font-sans">
-      {/* Netflix Navbar */}
-      <header className="sticky top-0 z-30 bg-gradient-to-b from-black via-black/90 to-transparent backdrop-blur-sm">
+    <div className="min-h-screen bg-[#0a0a0c] text-zinc-100 font-sans">
+      {/* 7Movies Floating Glass Navbar */}
+      <header className="sticky top-0 z-30 bg-[#0a0a0c]/80 backdrop-blur-xl border-b border-white/5">
         <div className="max-w-[1600px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-6 sm:gap-10">
-            <button onClick={() => setView('home')} className="flex items-center">
-              <span className="text-2xl sm:text-3xl font-black tracking-tighter text-[#E50914] uppercase">
-                CINEPLAY
+            <button onClick={() => { setView('home'); setSearchQuery(''); setFilterLang('All'); setFilterGenre('All'); setFilterYear('All'); }} className="flex items-center gap-1.5">
+              <span className="w-7 h-7 rounded-lg bg-[#E50914] flex items-center justify-center text-white font-black text-sm">C</span>
+              <span className="text-lg sm:text-xl font-black tracking-tight text-white">
+                CinePlay
               </span>
             </button>
-            <nav className="hidden md:flex items-center gap-5 text-sm font-medium">
+            <nav className="hidden md:flex items-center gap-1 text-sm font-medium bg-white/5 rounded-full p-1 border border-white/5">
               <button
                 onClick={() => { setView('home'); setSearchQuery(''); setFilterLang('All'); setFilterGenre('All'); setFilterYear('All'); }}
-                className={`transition ${view === 'home' ? 'text-white font-bold' : 'text-zinc-300 hover:text-zinc-100'}`}
+                className={`px-3.5 py-1 rounded-full transition ${view === 'home' && filterLang === 'All' ? 'bg-white text-black font-semibold' : 'text-zinc-300 hover:text-white'}`}
               >
                 Home
               </button>
               <button
                 onClick={() => { setView('home'); setFilterLang('Telugu'); }}
-                className="text-zinc-300 hover:text-white transition"
+                className={`px-3.5 py-1 rounded-full transition ${filterLang === 'Telugu' ? 'bg-white text-black font-semibold' : 'text-zinc-300 hover:text-white'}`}
               >
-                Telugu
+                Movies
               </button>
               <button
                 onClick={() => { setView('home'); setFilterLang('Hindi'); }}
-                className="text-zinc-300 hover:text-white transition"
+                className={`px-3.5 py-1 rounded-full transition ${filterLang === 'Hindi' ? 'bg-white text-black font-semibold' : 'text-zinc-300 hover:text-white'}`}
               >
-                Hindi
+                TV
               </button>
               <button
                 onClick={() => { setView('home'); setFilterLang('English'); }}
-                className="text-zinc-300 hover:text-white transition"
+                className={`px-3.5 py-1 rounded-full transition ${filterLang === 'English' ? 'bg-white text-black font-semibold' : 'text-zinc-300 hover:text-white'}`}
               >
-                English
+                Discover
               </button>
             </nav>
           </div>
@@ -857,13 +878,13 @@ export default function App() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => { setSearchQuery(e.target.value); setView('home'); }}
-                placeholder="Titles, people, genres"
-                className="w-full pl-9 pr-4 py-1.5 rounded bg-black/70 border border-zinc-700 focus:border-white text-sm text-white placeholder-zinc-400 outline-none transition"
+                placeholder="Search movies & shows..."
+                className="w-full pl-9 pr-4 py-1.5 rounded-full bg-white/5 border border-white/10 focus:border-white/40 text-sm text-white placeholder-zinc-400 outline-none transition"
               />
             </div>
             <button
               onClick={() => setView('admin')}
-              className={`px-3 py-1.5 rounded text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition ${view === 'admin' ? 'bg-[#E50914] text-white' : 'bg-zinc-800/80 hover:bg-zinc-700 text-white'}`}
+              className={`px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition ${view === 'admin' ? 'bg-[#E50914] text-white' : 'bg-white/10 hover:bg-white/20 text-white'}`}
             >
               <Shield className="w-4 h-4" /> Admin
             </button>
@@ -874,7 +895,7 @@ export default function App() {
       {/* HOME VIEW */}
       {view === 'home' && (
         <main className="pb-20">
-          {/* Netflix Hero Billboard */}
+          {/* 7Movies Hero Billboard */}
           {!isFiltering && featuredMovie && (
             <section className="relative h-[68vh] sm:h-[82vh] w-full overflow-hidden -mt-16">
               <img
@@ -882,12 +903,12 @@ export default function App() {
                 alt={featuredMovie.title}
                 className="w-full h-full object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#141414] via-[#141414]/60 to-transparent" />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#141414] via-transparent to-black/50" />
+              <div className="absolute inset-0 bg-gradient-to-r from-[#0a0a0c] via-[#0a0a0c]/65 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a0c] via-transparent to-black/50" />
               <div className="absolute bottom-20 sm:bottom-28 left-4 sm:left-12 max-w-2xl space-y-4 sm:space-y-5">
-                <div className="flex items-center gap-2 text-xs sm:text-sm font-bold tracking-widest uppercase text-zinc-200">
-                  <span className="text-[#E50914] text-lg font-black">N</span>
-                  <span>{featuredMovie.type === 'Web Series' ? 'SERIES' : 'FILM'}</span>
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur border border-white/15 text-xs font-semibold text-white">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <span>#1 in movies</span>
                 </div>
                 {featuredMovie.logo ? (
                   <img
@@ -900,27 +921,30 @@ export default function App() {
                     {featuredMovie.title}
                   </h1>
                 )}
-                <div className="flex items-center gap-3 text-xs sm:text-sm text-zinc-200">
-                  <span className="text-emerald-400 font-bold">{Math.round((featuredMovie.rating || 8) * 10)}% Match</span>
-                  <span>{featuredMovie.year}</span>
-                  <span className="px-1.5 py-0.5 border border-zinc-400 rounded-sm text-[11px]">{featuredMovie.language}</span>
-                  <span>{featuredMovie.genre}</span>
+                <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-zinc-200">
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 font-bold border border-amber-400/30">
+                    ★ {featuredMovie.rating || 8.0}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-100">{featuredMovie.year}</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-100">{featuredMovie.type === 'Web Series' ? 'Show' : 'Movie'}</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-100">{featuredMovie.language}</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-100">{featuredMovie.genre}</span>
                 </div>
-                <p className="text-zinc-200 text-sm sm:text-lg line-clamp-3 drop-shadow">
+                <p className="text-zinc-200 text-sm sm:text-base line-clamp-3 drop-shadow">
                   {featuredMovie.description}
                 </p>
                 <div className="flex flex-wrap gap-3 pt-2">
                   <button
                     onClick={() => setPlayingData({ movie: featuredMovie, episode: featuredMovie.seasons?.[0]?.episodes?.[0] ? { ...featuredMovie.seasons[0].episodes[0], season: featuredMovie.seasons[0].number } : null })}
-                    className="px-7 py-2.5 sm:py-3 rounded bg-white hover:bg-white/80 text-black font-bold text-sm sm:text-base flex items-center gap-2 transition shadow-lg"
+                    className="px-7 py-2.5 sm:py-3 rounded-full bg-white hover:bg-zinc-200 text-black font-bold text-sm sm:text-base flex items-center gap-2 transition shadow-lg"
                   >
                     <Play className="w-5 h-5 fill-current" /> Play
                   </button>
                   <button
                     onClick={() => setSelectedMovie(featuredMovie)}
-                    className="px-7 py-2.5 sm:py-3 rounded bg-[#6d6d6e]/70 hover:bg-[#6d6d6e]/50 text-white font-bold text-sm sm:text-base flex items-center gap-2 transition backdrop-blur-sm"
+                    className="px-7 py-2.5 sm:py-3 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 text-white font-semibold text-sm sm:text-base flex items-center gap-2 transition backdrop-blur-md"
                   >
-                    <AlertCircle className="w-5 h-5" /> More Info
+                    <AlertCircle className="w-5 h-5" /> More info
                   </button>
                 </div>
               </div>
@@ -928,8 +952,8 @@ export default function App() {
           )}
 
           {/* Filters Bar & Rows */}
-          <div className={`max-w-[1600px] mx-auto px-4 sm:px-8 space-y-8 relative z-10 ${!isFiltering ? '-mt-12 sm:-mt-16' : 'mt-6'}`}>
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3 bg-[#181818]/90 backdrop-blur border border-zinc-800 p-3 rounded-lg">
+          <div className={`max-w-[1600px] mx-auto px-4 sm:px-8 space-y-10 relative z-10 ${!isFiltering ? '-mt-10 sm:-mt-14' : 'mt-6'}`}>
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 bg-white/[0.04] backdrop-blur-xl border border-white/10 p-3 rounded-2xl">
               <div className="sm:hidden w-full relative mb-1">
                 <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
@@ -937,28 +961,28 @@ export default function App() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search movies..."
-                  className="w-full pl-9 pr-3 py-1.5 rounded bg-zinc-900 border border-zinc-800 text-sm text-white outline-none"
+                  className="w-full pl-9 pr-3 py-1.5 rounded-full bg-zinc-900 border border-zinc-800 text-sm text-white outline-none"
                 />
               </div>
-              <select value={filterLang} onChange={(e) => setFilterLang(e.target.value)} className="bg-black border border-zinc-700 rounded px-3 py-1.5 text-xs sm:text-sm text-zinc-200">
+              <select value={filterLang} onChange={(e) => setFilterLang(e.target.value)} className="bg-black/70 border border-white/10 rounded-full px-3.5 py-1.5 text-xs sm:text-sm text-zinc-200">
                 <option value="All">All Languages</option>
                 {LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
               </select>
-              <select value={filterGenre} onChange={(e) => setFilterGenre(e.target.value)} className="bg-black border border-zinc-700 rounded px-3 py-1.5 text-xs sm:text-sm text-zinc-200">
+              <select value={filterGenre} onChange={(e) => setFilterGenre(e.target.value)} className="bg-black/70 border border-white/10 rounded-full px-3.5 py-1.5 text-xs sm:text-sm text-zinc-200">
                 <option value="All">All Genres</option>
                 {GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
               </select>
-              <select value={filterYear} onChange={(e) => setFilterYear(e.target.value)} className="bg-black border border-zinc-700 rounded px-3 py-1.5 text-xs sm:text-sm text-zinc-200">
+              <select value={filterYear} onChange={(e) => setFilterYear(e.target.value)} className="bg-black/70 border border-white/10 rounded-full px-3.5 py-1.5 text-xs sm:text-sm text-zinc-200">
                 {years.map((y) => <option key={y} value={y}>{y === 'All' ? 'All Years' : y}</option>)}
               </select>
-              <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="bg-black border border-zinc-700 rounded px-3 py-1.5 text-xs sm:text-sm text-zinc-200">
+              <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="bg-black/70 border border-white/10 rounded-full px-3.5 py-1.5 text-xs sm:text-sm text-zinc-200">
                 <option value="latest">Latest First</option>
                 <option value="rating">Top Rated</option>
               </select>
               {isFiltering && (
                 <button
                   onClick={() => { setSearchQuery(''); setFilterLang('All'); setFilterGenre('All'); setFilterYear('All'); }}
-                  className="ml-auto text-xs text-[#E50914] font-semibold hover:underline"
+                  className="ml-auto text-xs text-[#E50914] font-semibold hover:underline px-2"
                 >
                   Clear Filters
                 </button>
@@ -968,15 +992,20 @@ export default function App() {
             {isFiltering ? (
               <div>
                 <h2 className="text-lg font-bold text-white mb-4">Results ({filteredMovies.length})</h2>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
-                  {filteredMovies.map((m) => (
-                    <button key={m.id} onClick={() => setSelectedMovie(m)} className="text-left group">
-                      <div className="relative aspect-video rounded-md overflow-hidden bg-zinc-900 group-hover:scale-105 transition duration-300 shadow-lg">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                  {filteredMovies.map((m, idx) => (
+                    <button key={m.id} onClick={() => setSelectedMovie(m)} className="text-left group space-y-2">
+                      <div className="relative aspect-video rounded-xl overflow-hidden bg-zinc-900 border border-white/5 group-hover:border-white/25 group-hover:scale-[1.03] transition duration-300 shadow-lg">
                         <img src={m.backdrop || m.poster} alt={m.title} className="w-full h-full object-cover" />
-                        <div className="absolute bottom-0 inset-x-0 p-2 bg-gradient-to-t from-black to-transparent">
-                          <p className="text-white text-sm font-bold truncate">{m.title}</p>
-                          <p className="text-[11px] text-zinc-300">{m.year} • {m.language}</p>
+                        <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/75 text-[10px] font-bold text-zinc-200 font-mono">
+                          {String(idx + 1).padStart(2, '0')}
                         </div>
+                      </div>
+                      <div className="px-0.5">
+                        <p className="text-white text-sm font-semibold truncate">{m.title}</p>
+                        <p className="text-[11px] text-zinc-400">
+                          <span className="text-amber-400 font-semibold">★ {m.rating || 8.0}</span> · {m.year} · {m.type === 'Web Series' ? 'Show' : 'Movie'}
+                        </p>
                       </div>
                     </button>
                   ))}
@@ -984,9 +1013,10 @@ export default function App() {
               </div>
             ) : (
               <>
-                <MovieRow title="Trending Now" iconType="trending" movies={activeMovies.filter((m) => m.trending)} onSelect={setSelectedMovie} />
-                <MovieRow title="New Releases" iconType="calendar" movies={[...activeMovies].sort((a, b) => b.year - a.year)} onSelect={setSelectedMovie} />
-                <MovieRow title="Binge-Worthy Web Series" iconType="tv" movies={activeMovies.filter((m) => m.type === 'Web Series')} onSelect={setSelectedMovie} />
+                <MovieRow title="Top 10 today" movies={[...activeMovies].sort((a, b) => b.rating - a.rating).slice(0, 10)} onSelect={setSelectedMovie} ranked />
+                <MovieRow title="Trending now" iconType="trending" movies={activeMovies.filter((m) => m.trending)} onSelect={setSelectedMovie} />
+                <MovieRow title="New releases" iconType="calendar" movies={[...activeMovies].sort((a, b) => b.year - a.year)} onSelect={setSelectedMovie} />
+                <MovieRow title="New seasons & shows" iconType="tv" movies={activeMovies.filter((m) => m.type === 'Web Series')} onSelect={setSelectedMovie} />
                 {LANGUAGES.map((lang) => (
                   <MovieRow key={lang} title={`${lang} Movies`} movies={activeMovies.filter((m) => m.language === lang && m.type === 'Movie')} onSelect={setSelectedMovie} />
                 ))}
