@@ -4,7 +4,8 @@ import {
   Search, Plus, Edit2, Trash2, X, ChevronLeft, ChevronRight,
   Star, Clock, Film, Tv, Shield, Check, AlertCircle, ExternalLink,
   Subtitles, RotateCcw, RotateCw, Loader2, LogOut, Eye, EyeOff,
-  SlidersHorizontal, Sparkles, TrendingUp, Calendar, Globe, Link as LinkIcon
+  SlidersHorizontal, Sparkles, TrendingUp, Calendar, Globe, Link as LinkIcon,
+  Copy, RefreshCw
 } from 'lucide-react';
 
 /**
@@ -48,7 +49,8 @@ const GENRES = ['Action', 'Drama', 'Sci-Fi', 'Thriller', 'Romance', 'Comedy', 'H
 const QUALITIES = ['360p', '480p', '720p', '1080p', '4K'];
 
 /**
- * Initial sample catalog (persisted in localStorage)
+ * Default catalog shown to everyone.
+ * Use "Copy Catalog JSON" in Admin and paste it here on GitHub so all users see the same movies.
  */
 const SAMPLE_MOVIES = [
   {
@@ -283,7 +285,6 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
     setAudioTracks([]);
     setActiveAudioIdx(0);
 
-    // Cleanup previous instances
     if (hlsRef.current) {
       hlsRef.current.destroy();
       hlsRef.current = null;
@@ -293,7 +294,6 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
       dashRef.current = null;
     }
 
-    // Buffering warning after 15 seconds
     clearTimeout(bufferTimerRef.current);
     bufferTimerRef.current = setTimeout(() => {
       if (!cancelled) setBufferWarning(true);
@@ -363,7 +363,6 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
             }
           });
         } else {
-          // Direct MP4 / WebM / MKV / Direct Download Link
           video.src = finalUrl;
           video.play().catch(() => {});
         }
@@ -391,7 +390,6 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
     };
   }, [finalUrl, format, useCors, retryCount]);
 
-  // Resume watching
   const syncNativeAudioTracks = () => {
     const v = videoRef.current;
     if (!v || format === 'HLS' || format === 'DASH') return;
@@ -441,7 +439,6 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   };
 
   const handleVideoError = () => {
-    // Automatic CORS fallback for direct download servers
     if (useCors && format !== 'HLS' && format !== 'DASH') {
       setUseCors(false);
       return;
@@ -480,7 +477,6 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
     }, 3000);
   };
 
-  // Next episode logic
   const getNextEpisode = () => {
     if (!currentEp || !movie.seasons?.length) return null;
     const s = movie.seasons.find((x) => x.number === currentEp.season);
@@ -839,7 +835,6 @@ const MovieDetailsModal = ({ movie, onClose, onPlay }) => {
             </p>
           )}
 
-          {/* Seasons / Episodes for Web Series */}
           {movie.seasons?.length > 0 && (
             <div className="space-y-3 pt-2 border-t border-zinc-800">
               <h3 className="text-white font-semibold flex items-center gap-2">
@@ -926,22 +921,21 @@ export default function App() {
     }
   });
   const [proxyUrl, setProxyUrl] = useState(() => localStorage.getItem('cineplay_proxy') || '');
-  const [view, setView] = useState('home'); // home | admin
+  const [view, setView] = useState('home');
   const [adminUnlocked, setAdminUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
+  const [copiedMsg, setCopiedMsg] = useState('');
 
   const [selectedMovie, setSelectedMovie] = useState(null);
   const [playingData, setPlayingData] = useState(null);
 
-  // Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [filterLang, setFilterLang] = useState('All');
   const [filterGenre, setFilterGenre] = useState('All');
   const [filterYear, setFilterYear] = useState('All');
   const [sortBy, setSortBy] = useState('latest');
 
-  // Admin form
   const emptyForm = {
     id: '',
     title: '',
@@ -1021,6 +1015,22 @@ export default function App() {
     setMovies((prev) => prev.filter((m) => m.id !== id));
   };
 
+  const handleCopyCatalog = async () => {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(movies, null, 2));
+      setCopiedMsg('Copied!');
+      setTimeout(() => setCopiedMsg(''), 2500);
+    } catch {
+      setCopiedMsg('Copy failed');
+      setTimeout(() => setCopiedMsg(''), 2500);
+    }
+  };
+
+  const handleResetCatalog = () => {
+    localStorage.removeItem('cineplay_movies');
+    setMovies(SAMPLE_MOVIES);
+  };
+
   const handleUnlockAdmin = (e) => {
     e.preventDefault();
     if (pinInput === '6808') {
@@ -1078,7 +1088,6 @@ export default function App() {
       {/* HOME VIEW */}
       {view === 'home' && (
         <main className="pb-16">
-          {/* Hero Banner */}
           {!isFiltering && featuredMovie && (
             <section className="relative h-[60vh] sm:h-[70vh] w-full overflow-hidden">
               <img
@@ -1114,7 +1123,6 @@ export default function App() {
             </section>
           )}
 
-          {/* Filters Bar */}
           <div className="max-w-7xl mx-auto px-4 sm:px-6 mt-6 space-y-8">
             <div className="flex flex-wrap items-center gap-2 sm:gap-3 bg-zinc-950 border border-zinc-900 p-3 rounded-xl">
               <div className="sm:hidden w-full relative mb-1">
@@ -1210,12 +1218,26 @@ export default function App() {
                   <h1 className="text-2xl font-bold text-white">Admin Dashboard</h1>
                   <p className="text-xs text-zinc-400">Add direct MP4, HLS (.m3u8), MPEG-DASH (.mpd) or direct download URLs.</p>
                 </div>
-                <button
-                  onClick={() => setAdminUnlocked(false)}
-                  className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs flex items-center gap-1.5"
-                >
-                  <LogOut className="w-4 h-4" /> Lock
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={handleCopyCatalog}
+                    className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 text-xs font-semibold flex items-center gap-1.5"
+                  >
+                    <Copy className="w-3.5 h-3.5" /> {copiedMsg || 'Copy Catalog JSON'}
+                  </button>
+                  <button
+                    onClick={handleResetCatalog}
+                    className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs flex items-center gap-1.5"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" /> Reset to Default
+                  </button>
+                  <button
+                    onClick={() => setAdminUnlocked(false)}
+                    className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs flex items-center gap-1.5"
+                  >
+                    <LogOut className="w-4 h-4" /> Lock
+                  </button>
+                </div>
               </div>
 
               {/* Optional Streaming Proxy URL */}
@@ -1255,7 +1277,6 @@ export default function App() {
                 </div>
                 <textarea placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
 
-                {/* Video URLs */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-semibold text-zinc-300">Video Sources (MP4 / M3U8 / MPD / Direct Download)</label>
