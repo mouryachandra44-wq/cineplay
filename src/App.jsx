@@ -277,70 +277,80 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
               <p className="text-[11px] text-[#E50914]">{activeSource?.quality || 'HD'} • {detectFormat(rawUrl)}</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 rounded-full bg-white/10 text-white shrink-0">
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => setIsMobile(false)}
+              className="px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold"
+              title="Switch to Laptop View"
+            >
+              Laptop View
+            </button>
+            <button onClick={onClose} className="p-2 rounded-full bg-white/10 text-white shrink-0">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
-        {/* Native Mobile Video */}
-        <div className="relative flex-1 min-h-[240px] w-full flex items-center justify-center bg-black overflow-hidden">
+        {/* Mobile Video Area */}
+        <div className="relative flex-1 min-h-[240px] flex items-center justify-center bg-black px-2">
+          {videoError && (
+            <div className="absolute top-3 inset-x-3 z-20 p-3 rounded-xl bg-red-950/90 border border-red-700 text-xs text-red-100 space-y-2">
+              <p>{videoError}</p>
+              {rawUrl && (
+                <a
+                  href={rawUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 underline font-semibold text-white"
+                >
+                  Open video link directly <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+            </div>
+          )}
           <video
             key={finalUrl}
             ref={videoRef}
+            src={finalUrl}
             controls
             playsInline
-            webkit-playsinline="true"
-            x-webkit-airplay="allow"
             preload="metadata"
-            poster={movie.backdrop || movie.poster || undefined}
+            onPlay={() => { setIsPlaying(true); setVideoError(''); }}
+            onPause={(e) => {
+              setIsPlaying(false);
+              if (e.currentTarget.currentTime > 2) {
+                localStorage.setItem(progressKey, String(e.currentTarget.currentTime));
+              }
+            }}
             onLoadedMetadata={(e) => {
               const dur = e.currentTarget.duration || 0;
               setDuration(dur);
-              setIsLoading(false);
-              setVideoError('');
               const saved = parseFloat(localStorage.getItem(progressKey) || '0');
               if (saved > 2 && (!dur || saved < dur - 5)) {
                 e.currentTarget.currentTime = saved;
-                setCurrentTime(saved);
               }
-              syncAudioTracks();
             }}
-            onPlay={() => { setIsPlaying(true); setVideoError(''); }}
-            onPause={() => setIsPlaying(false)}
             onTimeUpdate={(e) => {
               const t = e.currentTarget.currentTime || 0;
               if (t > 2) localStorage.setItem(progressKey, String(t));
             }}
-            onEnded={() => localStorage.removeItem(progressKey)}
             onError={(e) => {
-              const code = e.currentTarget?.error?.code;
-              setIsLoading(false);
-              setVideoError(
-                `Playback failed on mobile${code ? ` (error ${code})` : ''}. Check if the URL is a valid MP4/M3U8 or open it directly below.`
-              );
+              const code = e.currentTarget.error?.code;
+              setVideoError(`Unable to play this video on mobile (Error code: ${code || 'unknown'}).`);
             }}
-            className="w-full h-full max-h-[75vh] object-contain bg-black"
-          >
-            <source src={finalUrl} type={detectFormat(rawUrl) === 'WEBM' ? 'video/webm' : 'video/mp4'} />
-          </video>
-          {videoError && (
-            <div className="absolute inset-x-4 bottom-4 bg-zinc-900/95 border border-red-500/60 rounded-xl p-3 text-center space-y-1.5 z-20">
-              <p className="text-xs text-zinc-200">{videoError}</p>
-              <a href={finalUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-amber-400 font-semibold">
-                <ExternalLink className="w-3.5 h-3.5" /> Open video link directly
-              </a>
-            </div>
-          )}
+            onEnded={() => localStorage.removeItem(progressKey)}
+            className="w-full max-h-[75vh] object-contain bg-black rounded-lg"
+          />
         </div>
 
-        {/* Mobile Quick Speed & Source Bar */}
-        <div className="flex items-center justify-between gap-2 px-3 py-3 bg-zinc-950 border-t border-zinc-800">
-          <div className="flex items-center gap-1.5 overflow-x-auto">
+        {/* Mobile Bottom Quick Controls (Speed / Source) */}
+        <div className="p-3 bg-zinc-950 border-t border-white/10 flex items-center justify-between gap-2 overflow-x-auto">
+          <div className="flex items-center gap-1.5">
             {[0.75, 1, 1.25, 1.5, 2].map((rate) => (
               <button
                 key={rate}
                 onClick={() => handleSpeedChange(rate)}
-                className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${playbackRate === rate ? 'bg-[#E50914] text-white' : 'bg-zinc-800 text-zinc-300'}`}
+                className={`px-2.5 py-1 rounded-full text-xs font-bold ${playbackRate === rate ? 'bg-[#E50914] text-white' : 'bg-white/10 text-zinc-300'}`}
               >
                 {rate}x
               </button>
@@ -350,10 +360,10 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
             <select
               value={activeSourceIdx}
               onChange={(e) => setActiveSourceIdx(Number(e.target.value))}
-              className="bg-zinc-800 text-white text-xs rounded-lg px-2 py-1.5 outline-none"
+              className="bg-zinc-900 border border-zinc-700 text-xs text-white rounded-lg px-2 py-1"
             >
-              {allSources.map((src, i) => (
-                <option key={i} value={i}>{src.label || src.quality}</option>
+              {allSources.map((s, i) => (
+                <option key={i} value={i}>{s.label || s.quality}</option>
               ))}
             </select>
           )}
@@ -362,6 +372,7 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
     );
   }
 
+  // Desktop / Laptop Player
   return (
     <div
       ref={containerRef}
@@ -384,24 +395,29 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
             <p className="text-xs text-[#E50914]">{activeSource?.quality || 'HD'} • {detectFormat(rawUrl)}</p>
           </div>
         </div>
-        <button onClick={onClose} className="p-2 rounded-full bg-white/10 hover:bg-[#E50914] text-white">
-          <X className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setIsMobile(true)}
+            className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-semibold"
+            title="Switch to Mobile View"
+          >
+            Mobile View
+          </button>
+          <button onClick={onClose} className="p-2 rounded-full bg-white/10 hover:bg-[#E50914] text-white">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
       </div>
 
-      {/* Video Element (click to play/pause, custom overlay handles fullscreen) */}
+      {/* Video Element */}
       <video
+        key={finalUrl}
         ref={videoRef}
         src={finalUrl}
+        autoPlay
         playsInline
-        webkit-playsinline="true"
-        x-webkit-airplay="allow"
-        preload="auto"
         onClick={() => { setShowSpeedMenu(false); setShowAudioMenu(false); togglePlay(); }}
-        onLoadStart={() => { setIsLoading(true); setVideoError(''); }}
-        onWaiting={() => setIsLoading(true)}
-        onPlaying={() => { setIsPlaying(true); setIsLoading(false); setVideoError(''); }}
-        onPlay={() => { setIsPlaying(true); setVideoError(''); }}
+        onPlay={() => { setIsPlaying(true); setIsLoading(false); setVideoError(''); }}
         onPause={(e) => {
           setIsPlaying(false);
           setShowControls(true);
@@ -409,16 +425,9 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
             localStorage.setItem(progressKey, String(e.currentTarget.currentTime));
           }
         }}
-        onError={() => {
-          setIsLoading(false);
-          setIsPlaying(false);
-          setShowControls(true);
-          setVideoError('Video could not be played on this device. Check the link format (MP4/WebM work best on mobile) or CORS/Proxy URL.');
-        }}
         onLoadedMetadata={(e) => {
           const dur = e.currentTarget.duration || 0;
           setDuration(dur);
-          setIsLoading(false);
           const saved = parseFloat(localStorage.getItem(progressKey) || '0');
           if (saved > 2 && (!dur || saved < dur - 5)) {
             e.currentTarget.currentTime = saved;
@@ -426,42 +435,35 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
           }
           syncAudioTracks();
         }}
-        onCanPlay={() => { setIsLoading(false); syncAudioTracks(); }}
+        onCanPlay={syncAudioTracks}
         onTimeUpdate={(e) => {
           const t = e.currentTarget.currentTime || 0;
           setCurrentTime(t);
-          if (t > 2) {
-            localStorage.setItem(progressKey, String(t));
-          }
+          if (t > 2) localStorage.setItem(progressKey, String(t));
         }}
         onEnded={() => localStorage.removeItem(progressKey)}
+        onError={() => setVideoError('Unable to load this video URL. Check format or proxy.')}
         className="w-full h-full object-contain cursor-pointer"
       />
 
-      {/* Loading Spinner */}
       {isLoading && !videoError && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
-          <Loader2 className="w-12 h-12 text-[#E50914] animate-spin" />
+        <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
+          <Loader2 className="w-10 h-10 text-[#E50914] animate-spin" />
         </div>
       )}
 
-      {/* Visible Error Box */}
       {videoError && (
-        <div className="absolute inset-x-4 top-20 z-40 max-w-md mx-auto bg-zinc-900/95 border border-red-500/60 rounded-xl p-4 text-center space-y-2 shadow-2xl">
-          <AlertCircle className="w-7 h-7 text-[#E50914] mx-auto" />
-          <p className="text-xs sm:text-sm text-zinc-200">{videoError}</p>
-          <a
-            href={finalUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs text-amber-400 hover:underline font-semibold"
-          >
-            <ExternalLink className="w-3.5 h-3.5" /> Open video link directly
-          </a>
+        <div className="absolute top-20 z-30 max-w-md mx-4 p-4 rounded-xl bg-red-950/90 border border-red-700 text-xs text-red-100 text-center space-y-2">
+          <p>{videoError}</p>
+          {rawUrl && (
+            <a href={rawUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline font-semibold text-white">
+              Open video link directly <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          )}
         </div>
       )}
 
-      {/* Center Overlay Controls (-10s, Play/Pause, +10s) — visible in normal & fullscreen */}
+      {/* Center Overlay Controls (-10s, Play/Pause, +10s) */}
       <div className={`absolute inset-0 z-20 flex items-center justify-center gap-8 sm:gap-16 pointer-events-none transition-opacity duration-300 ${showControls ? 'opacity-100' : 'opacity-0'}`}>
         <button
           onClick={(e) => { e.stopPropagation(); skipTime(-10); }}
@@ -490,9 +492,8 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
         </button>
       </div>
 
-      {/* Bottom Progress Bar + Controls (Volume, Speed, Audio/Language, Remaining Time, Fullscreen) */}
+      {/* Bottom Progress Bar + Controls */}
       <div className={`absolute bottom-0 inset-x-0 z-30 px-4 sm:px-6 pb-4 pt-12 bg-gradient-to-t from-black/95 via-black/75 to-transparent transition-opacity duration-300 ${showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
-        {/* Progress bar row */}
         <div className="flex items-center gap-3 mb-3">
           <span className="text-xs text-zinc-300 font-mono shrink-0">{fmtTime(currentTime)}</span>
           <input
@@ -512,15 +513,9 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
           </span>
         </div>
 
-        {/* Action controls row */}
         <div className="flex items-center justify-between gap-2">
-          {/* Left: Volume */}
           <div className="flex items-center gap-2">
-            <button
-              onClick={toggleMute}
-              className="p-1.5 rounded-lg text-zinc-200 hover:text-white hover:bg-white/10 transition"
-              title={isMuted ? 'Unmute' : 'Mute'}
-            >
+            <button onClick={toggleMute} className="p-1.5 rounded-lg text-zinc-200 hover:text-white hover:bg-white/10 transition" title={isMuted ? 'Unmute' : 'Mute'}>
               {isMuted || volume === 0 ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
             </button>
             <input
@@ -535,9 +530,7 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
             />
           </div>
 
-          {/* Right: Speed, Separate Audio/Language Selector, Fullscreen */}
           <div className="flex items-center gap-2 sm:gap-3 relative">
-            {/* Speed Selector */}
             <div className="relative">
               <button
                 onClick={() => { setShowSpeedMenu((s) => !s); setShowAudioMenu(false); }}
@@ -562,7 +555,6 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
               )}
             </div>
 
-            {/* Separate Audio / Language Selector */}
             <div className="relative">
               <button
                 onClick={() => { setShowAudioMenu((a) => !a); setShowSpeedMenu(false); }}
@@ -571,9 +563,7 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
               >
                 <Globe className="w-4 h-4" />
                 <span className="hidden sm:inline">
-                  {audioTracks.length > 0
-                    ? audioTracks[activeAudioIdx]?.label
-                    : (activeSource?.label || movie.language || 'Audio')}
+                  {audioTracks.length > 0 ? audioTracks[activeAudioIdx]?.label : (activeSource?.label || movie.language || 'Audio')}
                 </span>
               </button>
               {showAudioMenu && (
@@ -609,19 +599,13 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
                     </>
                   )}
                   {audioTracks.length === 0 && allSources.length <= 1 && (
-                    <p className="text-[11px] text-zinc-400 px-2 py-1">
-                      Default: {movie.language || 'Original'}
-                    </p>
+                    <p className="text-[11px] text-zinc-400 px-2 py-1">Default: {movie.language || 'Original'}</p>
                   )}
                 </div>
               )}
             </div>
 
-            <button
-              onClick={toggleFullscreen}
-              className="p-1.5 rounded-lg text-zinc-200 hover:text-white hover:bg-white/10 transition shrink-0"
-              title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-            >
+            <button onClick={toggleFullscreen} className="p-1.5 rounded-lg text-zinc-200 hover:text-white hover:bg-white/10 transition shrink-0" title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}>
               {isFullscreen ? <Minimize className="w-5 h-5" /> : <Maximize className="w-5 h-5" />}
             </button>
           </div>
@@ -821,6 +805,9 @@ export default function App() {
   const [copiedMsg, setCopiedMsg] = useState('');
   const [selectedMovie, setSelectedMovie] = useState(null);
   const [playingData, setPlayingData] = useState(null);
+  const [siteView, setSiteView] = useState(() =>
+    typeof window !== 'undefined' && window.innerWidth < 768 ? 'mobile' : 'desktop'
+  );
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -938,6 +925,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#0a0a0c] text-zinc-100 font-sans">
+      <div className={siteView === 'mobile' ? 'max-w-[430px] mx-auto min-h-screen bg-[#0a0a0c] border-x border-white/10 shadow-2xl overflow-x-hidden' : 'w-full'}>
       {/* 7Movies Floating Glass Navbar */}
       <header className="sticky top-0 z-30 bg-[#0a0a0c]/80 backdrop-blur-xl border-b border-white/5">
         <div className="max-w-[1600px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
@@ -948,7 +936,7 @@ export default function App() {
                 CinePlay
               </span>
             </button>
-            <nav className="hidden md:flex items-center gap-1 text-sm font-medium bg-white/5 rounded-full p-1 border border-white/5">
+            <nav className={`${siteView === 'mobile' ? 'hidden' : 'hidden md:flex'} items-center gap-1 text-sm font-medium bg-white/5 rounded-full p-1 border border-white/5`}>
               <button
                 onClick={() => { setView('home'); setSearchQuery(''); setFilterLang('All'); setFilterGenre('All'); setFilterYear('All'); }}
                 className={`px-3.5 py-1 rounded-full transition ${view === 'home' && filterLang === 'All' ? 'bg-white text-black font-semibold' : 'text-zinc-300 hover:text-white'}`}
@@ -976,8 +964,15 @@ export default function App() {
             </nav>
           </div>
 
-          <div className="flex items-center gap-3 sm:gap-4">
-            <div className="relative hidden sm:block w-52 lg:w-64">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              onClick={() => setSiteView((v) => (v === 'mobile' ? 'desktop' : 'mobile'))}
+              className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition"
+              title={siteView === 'mobile' ? 'Switch to Laptop View' : 'Switch to Mobile View'}
+            >
+              {siteView === 'mobile' ? '💻 Laptop' : '📱 Mobile'}
+            </button>
+            <div className={`${siteView === 'mobile' ? 'hidden' : 'relative hidden sm:block w-52 lg:w-64'}`}>
               <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -1427,6 +1422,7 @@ export default function App() {
           onClose={() => setPlayingData(null)}
         />
       )}
+      </div>
     </div>
   );
 }
