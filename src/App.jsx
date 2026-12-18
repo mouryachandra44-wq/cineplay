@@ -4,8 +4,7 @@ import {
   Search, Plus, Edit2, Trash2, X, ChevronLeft, ChevronRight,
   Star, Clock, Film, Tv, Shield, Check, AlertCircle, ExternalLink,
   Subtitles, RotateCcw, RotateCw, Loader2, LogOut, Eye, EyeOff,
-  SlidersHorizontal, Sparkles, TrendingUp, Calendar, Globe, Link as LinkIcon,
-  Copy, RefreshCw
+  SlidersHorizontal, Sparkles, TrendingUp, Calendar, Globe, Link as LinkIcon
 } from 'lucide-react';
 
 /**
@@ -49,10 +48,8 @@ const GENRES = ['Action', 'Drama', 'Sci-Fi', 'Thriller', 'Romance', 'Comedy', 'H
 const QUALITIES = ['360p', '480p', '720p', '1080p', '4K'];
 
 /**
- * Default catalog shown to everyone.
- * Use "Copy Catalog JSON" in Admin and paste it here on GitHub so all users see the same movies.
+ * Initial sample catalog (persisted in localStorage)
  */
-const CATALOG_VERSION = 'v2';
 const SAMPLE_MOVIES = [
   {
     id: 'm1',
@@ -231,8 +228,6 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   const [useCors, setUseCors] = useState(true);
   const [retryCount, setRetryCount] = useState(0);
   const [subBlobUrls, setSubBlobUrls] = useState([]);
-  const [audioTracks, setAudioTracks] = useState([]);
-  const [activeAudioIdx, setActiveAudioIdx] = useState(0);
 
   const activeSource = allSources[activeSourceIdx];
   const rawUrl = activeSource?.url || '';
@@ -283,9 +278,8 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
     setIsLoading(true);
     setErrorMsg('');
     setBufferWarning(false);
-    setAudioTracks([]);
-    setActiveAudioIdx(0);
 
+    // Cleanup previous instances
     if (hlsRef.current) {
       hlsRef.current.destroy();
       hlsRef.current = null;
@@ -295,6 +289,7 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
       dashRef.current = null;
     }
 
+    // Buffering warning after 15 seconds
     clearTimeout(bufferTimerRef.current);
     bufferTimerRef.current = setTimeout(() => {
       if (!cancelled) setBufferWarning(true);
@@ -311,26 +306,7 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
             hls.loadSource(finalUrl);
             hls.attachMedia(video);
             hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
-              if (hls.audioTracks && hls.audioTracks.length > 0) {
-                setAudioTracks(
-                  hls.audioTracks.map((t, idx) => ({
-                    id: idx,
-                    label: t.name || t.lang || `Audio ${idx + 1}`,
-                  }))
-                );
-                setActiveAudioIdx(hls.audioTrack >= 0 ? hls.audioTrack : 0);
-              }
               video.play().catch(() => {});
-            });
-            hls.on(window.Hls.Events.AUDIO_TRACKS_UPDATED, () => {
-              if (hls.audioTracks && hls.audioTracks.length > 0) {
-                setAudioTracks(
-                  hls.audioTracks.map((t, idx) => ({
-                    id: idx,
-                    label: t.name || t.lang || `Audio ${idx + 1}`,
-                  }))
-                );
-              }
             });
             hls.on(window.Hls.Events.ERROR, (_, data) => {
               if (data.fatal) {
@@ -348,22 +324,8 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
           const player = window.dashjs.MediaPlayer().create();
           dashRef.current = player;
           player.initialize(video, finalUrl, true);
-          player.on(window.dashjs.MediaPlayer.events.STREAM_INITIALIZED, () => {
-            const tracks = player.getTracksFor('audio') || [];
-            if (tracks.length > 0) {
-              setAudioTracks(
-                tracks.map((t, idx) => ({
-                  id: idx,
-                  label: t.labels?.[0]?.text || t.lang || `Audio ${idx + 1}`,
-                  raw: t,
-                }))
-              );
-              const current = player.getCurrentTrackFor('audio');
-              const activeIdx = tracks.findIndex((t) => t === current);
-              setActiveAudioIdx(activeIdx >= 0 ? activeIdx : 0);
-            }
-          });
         } else {
+          // Direct MP4 / WebM / MKV / Direct Download Link
           video.src = finalUrl;
           video.play().catch(() => {});
         }
@@ -391,45 +353,15 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
     };
   }, [finalUrl, format, useCors, retryCount]);
 
-  const syncNativeAudioTracks = () => {
-    const v = videoRef.current;
-    if (!v || format === 'HLS' || format === 'DASH') return;
-    if (v.audioTracks && v.audioTracks.length > 0) {
-      const list = Array.from(v.audioTracks).map((t, idx) => ({
-        id: idx,
-        label: t.label || t.language || `Audio ${idx + 1}`,
-      }));
-      setAudioTracks(list);
-      const enabledIdx = Array.from(v.audioTracks).findIndex((t) => t.enabled);
-      setActiveAudioIdx(enabledIdx >= 0 ? enabledIdx : 0);
-    }
-  };
-
+  // Resume watching
   const handleLoadedMetadata = () => {
     setIsLoading(false);
     clearTimeout(bufferTimerRef.current);
-    syncNativeAudioTracks();
-    const v = videoRef.current;
     const saved = parseFloat(localStorage.getItem(storageKey) || '0');
-    if (v && saved > 5 && saved < (v.duration || Infinity) - 10) {
-      v.currentTime = saved;
+    if (videoRef.current && saved > 5 && saved < (videoRef.current.duration || Infinity) - 10) {
+      videoRef.current.currentTime = saved;
     }
-    setDuration(v?.duration || 0);
-  };
-
-  const handleSelectAudioTrack = (idx) => {
-    setActiveAudioIdx(idx);
-    if (hlsRef.current && format === 'HLS') {
-      hlsRef.current.audioTrack = idx;
-    } else if (dashRef.current && format === 'DASH') {
-      const track = audioTracks[idx]?.raw;
-      if (track) dashRef.current.setCurrentTrack(track);
-    } else if (videoRef.current?.audioTracks) {
-      Array.from(videoRef.current.audioTracks).forEach((t, i) => {
-        t.enabled = i === idx;
-      });
-    }
-    setShowSettings(false);
+    setDuration(videoRef.current?.duration || 0);
   };
 
   const handleTimeUpdate = () => {
@@ -440,6 +372,7 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   };
 
   const handleVideoError = () => {
+    // Automatic CORS fallback for direct download servers
     if (useCors && format !== 'HLS' && format !== 'DASH') {
       setUseCors(false);
       return;
@@ -478,6 +411,7 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
     }, 3000);
   };
 
+  // Next episode logic
   const getNextEpisode = () => {
     if (!currentEp || !movie.seasons?.length) return null;
     const s = movie.seasons.find((x) => x.number === currentEp.season);
@@ -534,8 +468,8 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
         onPause={() => setIsPlaying(false)}
         onWaiting={() => setIsLoading(true)}
         onLoadedMetadata={handleLoadedMetadata}
-        onLoadedData={() => { setIsLoading(false); clearTimeout(bufferTimerRef.current); setBufferWarning(false); syncNativeAudioTracks(); }}
-        onCanPlay={() => { setIsLoading(false); clearTimeout(bufferTimerRef.current); setBufferWarning(false); syncNativeAudioTracks(); }}
+        onLoadedData={() => { setIsLoading(false); clearTimeout(bufferTimerRef.current); setBufferWarning(false); }}
+        onCanPlay={() => { setIsLoading(false); clearTimeout(bufferTimerRef.current); setBufferWarning(false); }}
         onPlaying={() => { setIsLoading(false); clearTimeout(bufferTimerRef.current); setBufferWarning(false); }}
         onTimeUpdate={handleTimeUpdate}
         onError={handleVideoError}
@@ -733,32 +667,6 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
                     </div>
                   </div>
                 )}
-                {audioTracks.length > 1 ? (
-                  <div>
-                    <p className="text-zinc-400 mb-1.5 font-medium">Audio Track</p>
-                    <div className="space-y-1">
-                      {audioTracks.map((track) => (
-                        <button
-                          key={track.id}
-                          onClick={() => handleSelectAudioTrack(track.id)}
-                          className={`w-full text-left px-2 py-1.5 rounded flex items-center justify-between ${activeAudioIdx === track.id ? 'bg-amber-500 text-black font-semibold' : 'bg-zinc-800 text-zinc-300'}`}
-                        >
-                          <span className="truncate">{track.label}</span>
-                          {activeAudioIdx === track.id && <Check className="w-3.5 h-3.5 shrink-0" />}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <div>
-                    <p className="text-zinc-400 mb-1 font-medium">Audio Track</p>
-                    <p className="text-[11px] text-zinc-500 bg-zinc-800/70 rounded px-2 py-1.5">
-                      {audioTracks.length === 1
-                        ? audioTracks[0].label
-                        : 'Default (Browser hides extra MP4 tracks)'}
-                    </p>
-                  </div>
-                )}
                 {subBlobUrls.length > 0 && (
                   <div>
                     <p className="text-zinc-400 mb-1.5 font-medium">Subtitles</p>
@@ -836,6 +744,7 @@ const MovieDetailsModal = ({ movie, onClose, onPlay }) => {
             </p>
           )}
 
+          {/* Seasons / Episodes for Web Series */}
           {movie.seasons?.length > 0 && (
             <div className="space-y-3 pt-2 border-t border-zinc-800">
               <h3 className="text-white font-semibold flex items-center gap-2">
@@ -872,12 +781,18 @@ const MovieDetailsModal = ({ movie, onClose, onPlay }) => {
 /**
  * Horizontal Movie Row
  */
-const MovieRow = ({ title, movies, onSelect, icon }) => {
+const MovieRow = ({ title, movies, onSelect, iconType }) => {
   if (!movies.length) return null;
+  const renderIcon = () => {
+    if (iconType === 'trending') return <TrendingUp className="w-5 h-5 text-red-500" />;
+    if (iconType === 'calendar') return <Calendar className="w-5 h-5 text-amber-400" />;
+    if (iconType === 'tv') return <Tv className="w-5 h-5 text-amber-400" />;
+    return null;
+  };
   return (
     <section className="space-y-3">
       <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2 px-1">
-        {icon}
+        {renderIcon()}
         {title}
       </h2>
       <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-3 scrollbar-thin">
@@ -913,23 +828,31 @@ const MovieRow = ({ title, movies, onSelect, icon }) => {
  * Main App Component
  */
 export default function App() {
-  const [movies, setMovies] = useState(SAMPLE_MOVIES);
+  const [movies, setMovies] = useState(() => {
+    try {
+      const saved = localStorage.getItem('cineplay_movies');
+      return saved ? JSON.parse(saved) : SAMPLE_MOVIES;
+    } catch {
+      return SAMPLE_MOVIES;
+    }
+  });
   const [proxyUrl, setProxyUrl] = useState(() => localStorage.getItem('cineplay_proxy') || '');
-  const [view, setView] = useState('home');
+  const [view, setView] = useState('home'); // home | admin
   const [adminUnlocked, setAdminUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
-  const [copiedMsg, setCopiedMsg] = useState('');
 
   const [selectedMovie, setSelectedMovie] = useState(null);
   const [playingData, setPlayingData] = useState(null);
 
+  // Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [filterLang, setFilterLang] = useState('All');
   const [filterGenre, setFilterGenre] = useState('All');
   const [filterYear, setFilterYear] = useState('All');
   const [sortBy, setSortBy] = useState('latest');
 
+  // Admin form
   const emptyForm = {
     id: '',
     title: '',
@@ -952,6 +875,10 @@ export default function App() {
   };
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
+
+  useEffect(() => {
+    localStorage.setItem('cineplay_movies', JSON.stringify(movies));
+  }, [movies]);
 
   useEffect(() => {
     localStorage.setItem('cineplay_proxy', proxyUrl);
@@ -1005,29 +932,13 @@ export default function App() {
     setMovies((prev) => prev.filter((m) => m.id !== id));
   };
 
-  const handleCopyCatalog = async () => {
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(movies, null, 2));
-      setCopiedMsg('Copied!');
-      setTimeout(() => setCopiedMsg(''), 2500);
-    } catch {
-      setCopiedMsg('Copy failed');
-      setTimeout(() => setCopiedMsg(''), 2500);
-    }
-  };
-
-  const handleResetCatalog = () => {
-    localStorage.removeItem('cineplay_movies');
-    setMovies(SAMPLE_MOVIES);
-  };
-
   const handleUnlockAdmin = (e) => {
     e.preventDefault();
-    if (pinInput === '6808') {
+    if (pinInput === '1234') {
       setAdminUnlocked(true);
       setPinError('');
     } else {
-      setPinError('Invalid PIN.');
+      setPinError('Invalid PIN. Hint: 1234');
     }
   };
 
@@ -1078,6 +989,7 @@ export default function App() {
       {/* HOME VIEW */}
       {view === 'home' && (
         <main className="pb-16">
+          {/* Hero Banner */}
           {!isFiltering && featuredMovie && (
             <section className="relative h-[60vh] sm:h-[70vh] w-full overflow-hidden">
               <img
@@ -1113,6 +1025,7 @@ export default function App() {
             </section>
           )}
 
+          {/* Filters Bar */}
           <div className="max-w-7xl mx-auto px-4 sm:px-6 mt-6 space-y-8">
             <div className="flex flex-wrap items-center gap-2 sm:gap-3 bg-zinc-950 border border-zinc-900 p-3 rounded-xl">
               <div className="sm:hidden w-full relative mb-1">
@@ -1169,9 +1082,9 @@ export default function App() {
               </div>
             ) : (
               <>
-                <MovieRow title="Trending Now" icon={<TrendingUp className="w-5 h-5 text-red-500" />} movies={activeMovies.filter((m) => m.trending)} onSelect={setSelectedMovie} />
-                <MovieRow title="Latest Releases" icon={<Calendar className="w-5 h-5 text-amber-400" />} movies={[...activeMovies].sort((a, b) => b.year - a.year)} onSelect={setSelectedMovie} />
-                <MovieRow title="Web Series" icon={<Tv className="w-5 h-5 text-amber-400" />} movies={activeMovies.filter((m) => m.type === 'Web Series')} onSelect={setSelectedMovie} />
+                <MovieRow title="Trending Now" iconType="trending" movies={activeMovies.filter((m) => m.trending)} onSelect={setSelectedMovie} />
+                <MovieRow title="Latest Releases" iconType="calendar" movies={[...activeMovies].sort((a, b) => b.year - a.year)} onSelect={setSelectedMovie} />
+                <MovieRow title="Web Series" iconType="tv" movies={activeMovies.filter((m) => m.type === 'Web Series')} onSelect={setSelectedMovie} />
                 {LANGUAGES.map((lang) => (
                   <MovieRow key={lang} title={`${lang} Movies`} movies={activeMovies.filter((m) => m.language === lang && m.type === 'Movie')} onSelect={setSelectedMovie} />
                 ))}
@@ -1188,7 +1101,7 @@ export default function App() {
             <form onSubmit={handleUnlockAdmin} className="max-w-sm mx-auto mt-16 bg-zinc-950 border border-zinc-800 rounded-2xl p-6 text-center space-y-4">
               <Shield className="w-10 h-10 text-amber-400 mx-auto" />
               <h2 className="text-xl font-bold text-white">Admin Dashboard</h2>
-              <p className="text-xs text-zinc-400">Enter PIN to manage movies & streams</p>
+              <p className="text-xs text-zinc-400">Enter PIN to manage movies & streams (Default: 1234)</p>
               <input
                 type="password"
                 value={pinInput}
@@ -1208,26 +1121,12 @@ export default function App() {
                   <h1 className="text-2xl font-bold text-white">Admin Dashboard</h1>
                   <p className="text-xs text-zinc-400">Add direct MP4, HLS (.m3u8), MPEG-DASH (.mpd) or direct download URLs.</p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    onClick={handleCopyCatalog}
-                    className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 text-xs font-semibold flex items-center gap-1.5"
-                  >
-                    <Copy className="w-3.5 h-3.5" /> {copiedMsg || 'Copy Catalog JSON'}
-                  </button>
-                  <button
-                    onClick={handleResetCatalog}
-                    className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs flex items-center gap-1.5"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" /> Reset to Default
-                  </button>
-                  <button
-                    onClick={() => setAdminUnlocked(false)}
-                    className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs flex items-center gap-1.5"
-                  >
-                    <LogOut className="w-4 h-4" /> Lock
-                  </button>
-                </div>
+                <button
+                  onClick={() => setAdminUnlocked(false)}
+                  className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs flex items-center gap-1.5"
+                >
+                  <LogOut className="w-4 h-4" /> Lock
+                </button>
               </div>
 
               {/* Optional Streaming Proxy URL */}
@@ -1267,6 +1166,7 @@ export default function App() {
                 </div>
                 <textarea placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
 
+                {/* Video URLs */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-semibold text-zinc-300">Video Sources (MP4 / M3U8 / MPD / Direct Download)</label>
