@@ -75,7 +75,7 @@ const SAMPLE_MOVIES = [
       {
         "label": "Direct HD",
         "quality": "1080p",
-        "url": "https://nw35.seedr.cc/ff_get/1421649/6043437882/Mouni%20-%20Orijinal.mp4?st=t2oIsvG8snB89xwgHk-HgQ&e=1797676633"
+        "url": "https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/Orijinal.mp4"
       }
     ],
     "subtitles": [],
