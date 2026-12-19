@@ -79,7 +79,36 @@ const fbListRentals = async (uid, idToken) => {
   return (data.documents || []).map((d) => {
     const id = d.name.split('/').pop();
     const expiry = Number(d.fields?.expiry?.integerValue || d.fields?.expiry?.doubleValue || 0);
-    return { id, expiry };
+    const status = String(d.fields?.status?.stringValue || 'pending');
+    const utrRef = String(d.fields?.utrRef?.stringValue || '');
+    return { id, expiry, status, utrRef };
+  });
+};
+
+const fbListAllRentalRequests = async (idToken) => {
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId
+  )}/databases/(default)/documents/artifacts/${encodeURIComponent(appId)}/rental_requests`;
+  const res = await fetch(url, {
+    headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
+  });
+  if (!res.ok) return [];
+  const data = await res.json();
+  return (data.documents || []).map((d) => {
+    const docId = d.name.split('/').pop();
+    const f = d.fields || {};
+    return {
+      docId,
+      uid: String(f.uid?.stringValue || ''),
+      userEmail: String(f.userEmail?.stringValue || ''),
+      movieId: String(f.movieId?.stringValue || ''),
+      title: String(f.title?.stringValue || ''),
+      amount: Number(f.amount?.integerValue ?? f.amount?.doubleValue ?? 49),
+      rentHours: Number(f.rentHours?.integerValue ?? f.rentHours?.doubleValue ?? 48),
+      utrRef: String(f.utrRef?.stringValue || ''),
+      status: String(f.status?.stringValue || 'pending'),
+      updatedAt: Number(f.updatedAt?.integerValue ?? f.updatedAt?.doubleValue ?? 0)
+    };
   });
 };
 
@@ -340,9 +369,19 @@ const detectFormat = (url = '') => {
 };
 
 const getRentalKey = (movieId) => `cineplay_rental_${movieId}`;
+const getRentalStatusKey = (movieId) => `cineplay_rental_status_${movieId}`;
+
+const getRentalStatus = (movieId) => {
+  try {
+    return localStorage.getItem(getRentalStatusKey(movieId)) || 'none';
+  } catch {
+    return 'none';
+  }
+};
 
 const getRentalRemainingHours = (movieId) => {
   try {
+    if (getRentalStatus(movieId) !== 'approved') return 0;
     const expiry = Number(localStorage.getItem(getRentalKey(movieId)) || 0);
     if (!expiry || Date.now() >= expiry) return 0;
     return Math.ceil((expiry - Date.now()) / (1000 * 60 * 60));
@@ -1020,6 +1059,7 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
   const [previewEnded, setPreviewEnded] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [rentalHoursLeft, setRentalHoursLeft] = useState(() => getRentalRemainingHours(movie.id));
+  const [rentalStatus, setRentalStatus] = useState(() => getRentalStatus(movie.id));
   const [showRentConfirm, setShowRentConfirm] = useState(false);
   const [upiRef, setUpiRef] = useState('');
   const [rentStatusMsg, setRentStatusMsg] = useState('');
@@ -1034,115 +1074,66 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
       setRentStatusMsg('Please enter a valid UPI UTR / Transaction Reference ID.');
       return;
     }
-    setRentSubmitting(true);
-    setRentStatusMsg('');
-    const hours = Number(movie.rentHours) || 48;
-    const expiry = Date.now() + hours * 60 * 60 * 1000;
-    try {
-      localStorage.setItem(getRentalKey(movie.id), String(expiry));
-    } catch {}
     const session = getSavedSession();
     const uid = safeText(currentUser?.id || session?.id);
     const token = safeText(session?.idToken);
-    if (uid) {
+    if (!uid) {
+      setRentStatusMsg('Please sign in first so your UTR can be verified.');
+      return;
+    }
+    setRentSubmitting(true);
+    setRentStatusMsg('');
+    const hours = Number(movie.rentHours) || 48;
+    const reqDocId = `${uid}_${movie.id}`;
+
+    try {
       await fbSetFirestoreDoc(
         `artifacts/${appId}/users/${uid}/rentals/${encodeURIComponent(movie.id)}`,
         {
           movieId: movie.id,
           title: movie.title,
           amount: Number(movie.rentPrice) || 49,
+          rentHours: hours,
           method: 'MANUAL_UPI',
           upiId,
           utrRef: cleanRef,
-          status: 'submitted',
-          expiry,
+          status: 'pending',
+          expiry: 0,
           updatedAt: Date.now()
         },
         token
       );
-    }
-    setRentalHoursLeft(hours);
-    setUpiRef('');
-    setShowRentConfirm(false);
-    setRentSubmitting(false);
-  };
-
-  const firstEp = movie?.seasons?.[0]?.episodes?.[0]
-    ? { ...movie.seasons[0].episodes[0], season: movie.seasons[0].number }
-    : null;
-  const progressKey = `cineplay_progress_${movie.id}_${
-    firstEp ? `s${firstEp.season}e${firstEp.number}` : 'main'
-  }`;
-  const [savedProgress, setSavedProgress] = useState(() => {
-    try {
-      return parseFloat(localStorage.getItem(progressKey) || '0');
+      await fbSetFirestoreDoc(
+        `artifacts/${appId}/rental_requests/${encodeURIComponent(reqDocId)}`,
+        {
+          uid,
+          userEmail: safeText(currentUser?.email || session?.email),
+          movieId: movie.id,
+          title: movie.title,
+          amount: Number(movie.rentPrice) || 49,
+          rentHours: hours,
+          method: 'MANUAL_UPI',
+          upiId,
+          utrRef: cleanRef,
+          status: 'pending',
+          expiry: 0,
+          updatedAt: Date.now()
+        },
+        token
+      );
+      try {
+        localStorage.setItem(getRentalStatusKey(movie.id), 'pending');
+        localStorage.removeItem(getRentalKey(movie.id));
+      } catch {}
+      setRentalStatus('pending');
+      setRentalHoursLeft(0);
+      setUpiRef('');
+      setShowRentConfirm(false);
+      setRentStatusMsg('UTR submitted for admin verification. Movie will unlock after approval.');
     } catch {
-      return 0;
-    }
-  });
-  const hasResume = savedProgress > 2;
-
-  useEffect(() => {
-    const session = getSavedSession();
-    const uid = safeText(currentUser?.id || session?.id);
-    const token = safeText(session?.idToken);
-    if (!uid) return;
-    let cancelled = false;
-    fbGetProgress(uid, token, progressKey)
-      .then((cloudTime) => {
-        if (cancelled || !cloudTime || cloudTime <= 2) return;
-        setSavedProgress((prev) => Math.max(prev, cloudTime));
-        try {
-          localStorage.setItem(progressKey, String(cloudTime));
-        } catch {}
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [currentUser?.id, progressKey]);
-
-  const previewUrl =
-    movie?.sources?.[0]?.url ||
-    movie?.seasons?.[0]?.episodes?.[0]?.url ||
-    '';
-
-  const recommendations = useMemo(() => {
-    const others = (allMovies || []).filter((m) => m.id !== movie.id && m.enabled !== false);
-    return others
-      .sort((a, b) => {
-        const scoreA = (a.genre === movie.genre ? 2 : 0) + (a.language === movie.language ? 1 : 0);
-        const scoreB = (b.genre === movie.genre ? 2 : 0) + (b.language === movie.language ? 1 : 0);
-        return scoreB - scoreA || (b.rating || 0) - (a.rating || 0);
-      })
-      .slice(0, 6);
-  }, [allMovies, movie.id, movie.genre, movie.language]);
-
-  const handleLoadedMetadata = (e) => {
-    const vid = e.currentTarget;
-    const dur = vid.duration || 0;
-    if (dur > 90) {
-      const minStart = dur * 0.1;
-      const maxStart = Math.max(minStart + 10, dur * 0.7 - 60);
-      const randomStart = minStart + Math.random() * (maxStart - minStart);
-      startOffsetRef.current = randomStart;
-      vid.currentTime = randomStart;
-    } else {
-      startOffsetRef.current = 0;
-    }
-    vid.muted = isMuted;
-    vid.play().catch(() => {
-      setIsMuted(true);
-      vid.muted = true;
-      vid.play().catch(() => {});
-    });
-  };
-
-  const handleTimeUpdate = (e) => {
-    const vid = e.currentTarget;
-    if (vid.currentTime - startOffsetRef.current >= 60) {
-      vid.pause();
-      setPreviewEnded(true);
+      setRentStatusMsg('Could not submit UTR. Please try again.');
+    } finally {
+      setRentSubmitting(false);
     }
   };
 
@@ -1223,12 +1214,18 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
             </div>
             {(movie.sources?.length > 0 || movie.seasons?.[0]?.episodes?.[0]) && (
               isRentLocked ? (
-                <button
-                  onClick={() => setShowRentConfirm(true)}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded bg-amber-400 hover:bg-amber-300 text-black font-bold transition shadow-lg shrink-0"
-                >
-                  Rent for ₹{movie.rentPrice || 49} ({movie.rentHours || 48}h)
-                </button>
+                rentalStatus === 'pending' ? (
+                  <span className="inline-flex items-center justify-center px-5 py-2.5 rounded bg-zinc-800 border border-amber-400/40 text-amber-300 text-xs font-bold shrink-0">
+                    Pending Verification
+                  </span>
+                ) : (
+                  <button
+                    onClick={() => setShowRentConfirm(true)}
+                    className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded bg-amber-400 hover:bg-amber-300 text-black font-bold transition shadow-lg shrink-0"
+                  >
+                    Rent for ₹{movie.rentPrice || 49} ({movie.rentHours || 48}h)
+                  </button>
+                )
               ) : (
                 <button
                   onClick={() => onPlay(movie, firstEp)}
@@ -1248,6 +1245,18 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
             </div>
           )}
 
+          {movie.isRentOnly && isRentLocked && rentalStatus === 'pending' && (
+            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-400/30 text-amber-200 text-xs font-medium">
+              Payment UTR received and waiting for admin verification. Once approved, this movie unlocks automatically.
+            </div>
+          )}
+
+          {rentStatusMsg && (
+            <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-700 text-xs text-amber-200 font-medium">
+              {rentStatusMsg}
+            </div>
+          )}
+
           {showRentConfirm && isRentLocked && (
             <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-400/30 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1256,7 +1265,7 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
                     Manual UPI Rent — &ldquo;{movie.title}&rdquo; (₹{movie.rentPrice || 49})
                   </p>
                   <p className="text-xs text-zinc-300">
-                    Pay ₹{movie.rentPrice || 49} to UPI ID <span className="font-mono text-white font-semibold">{upiId}</span>, then enter UTR / Reference ID for {movie.rentHours || 48}h access.
+                    Pay ₹{movie.rentPrice || 49} to UPI ID <span className="font-mono text-white font-semibold">{upiId}</span>, then enter UTR / Reference ID. Access unlocks only after admin verification.
                   </p>
                 </div>
               </div>
@@ -1282,52 +1291,9 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
                     onClick={handleConfirmRent}
                     className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-xs text-black font-bold"
                   >
-                    {rentSubmitting ? 'Saving...' : 'Submit UTR & Unlock'}
+                    {rentSubmitting ? 'Submitting...' : 'Submit for Verification'}
                   </button>
                 </div>
-              </div>
-              {rentStatusMsg && <p className="text-xs text-red-400 font-medium">{rentStatusMsg}</p>}
-            </div>
-          )}
-
-          <p className="text-zinc-200 text-sm sm:text-base leading-relaxed">{movie.description}</p>
-          {movie.cast && (
-            <p className="text-xs sm:text-sm text-zinc-400">
-              <span className="text-zinc-200 font-semibold">Cast:</span> {movie.cast}
-            </p>
-          )}
-
-          {recommendations.length > 0 && (
-            <div className="space-y-3 pt-4 border-t border-zinc-800">
-              <h3 className="text-white font-bold text-base sm:text-lg">More Like This</h3>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {recommendations.map((rec) => (
-                  <button
-                    key={rec.id}
-                    onClick={() => onSelectMovie && onSelectMovie(rec)}
-                    className="group text-left rounded-xl overflow-hidden bg-zinc-900 border border-zinc-800 hover:border-white/30 transition"
-                  >
-                    <div className="relative aspect-video bg-black overflow-hidden">
-                      <img
-                        src={rec.backdrop || rec.poster}
-                        alt={rec.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
-                      <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/75 text-[10px] font-bold text-amber-300">
-                        ★ {rec.rating || 8.0}
-                      </span>
-                    </div>
-                    <div className="p-2.5 space-y-0.5">
-                      <p className="text-xs sm:text-sm font-semibold text-white truncate group-hover:text-[#E50914] transition">
-                        {rec.title}
-                      </p>
-                      <p className="text-[11px] text-zinc-400">
-                        {rec.year} • {rec.language} • {rec.genre}
-                      </p>
-                    </div>
-                  </button>
-                ))}
               </div>
             </div>
           )}
@@ -1700,6 +1666,8 @@ export default function App() {
   const [showTestPinModal, setShowTestPinModal] = useState(false);
   const [testPinInput, setTestPinInput] = useState('');
   const [testPinError, setTestPinError] = useState('');
+  const [rentalRequests, setRentalRequests] = useState([]);
+  const [loadingRequests, setLoadingRequests] = useState(false);
   const canBrowseHome = Boolean(currentUser) || testUnlocked;
 
   useEffect(() => {
@@ -1712,12 +1680,15 @@ export default function App() {
     fbListRentals(uid, token)
       .then((rows) => {
         if (cancelled) return;
-        rows.forEach(({ id, expiry }) => {
-          if (expiry) {
-            try {
+        rows.forEach(({ id, expiry, status }) => {
+          try {
+            localStorage.setItem(getRentalStatusKey(id), status || 'none');
+            if (status === 'approved' && expiry && Date.now() < expiry) {
               localStorage.setItem(getRentalKey(id), String(expiry));
-            } catch {}
-          }
+            } else {
+              localStorage.removeItem(getRentalKey(id));
+            }
+          } catch {}
         });
       })
       .catch((err) => console.error('Rentals sync error:', err));
@@ -1932,6 +1903,57 @@ export default function App() {
     setMovies(SAMPLE_MOVIES);
   };
 
+  const loadRentalRequests = async () => {
+    const session = getSavedSession();
+    const token = safeText(session?.idToken);
+    setLoadingRequests(true);
+    try {
+      const list = await fbListAllRentalRequests(token);
+      list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      setRentalRequests(list);
+    } finally {
+      setLoadingRequests(false);
+    }
+  };
+
+  useEffect(() => {
+    if (view === 'admin' && adminUnlocked) {
+      loadRentalRequests();
+    }
+  }, [view, adminUnlocked]);
+
+  const handleReviewRental = async (req, decision) => {
+    const session = getSavedSession();
+    const token = safeText(session?.idToken);
+    const hours = Number(req.rentHours) || 48;
+    const expiry = decision === 'approved' ? Date.now() + hours * 60 * 60 * 1000 : 0;
+
+    await fbSetFirestoreDoc(
+      `artifacts/${appId}/rental_requests/${encodeURIComponent(req.docId)}`,
+      {
+        status: decision,
+        expiry,
+        reviewedAt: Date.now()
+      },
+      token
+    );
+
+    if (req.uid && req.movieId) {
+      await fbSetFirestoreDoc(
+        `artifacts/${appId}/users/${req.uid}/rentals/${encodeURIComponent(req.movieId)}`,
+        {
+          status: decision,
+          expiry,
+          reviewedAt: Date.now()
+        },
+        token
+      );
+    }
+
+    setRentalRequests((prev) =>
+      prev.map((item) => (item.docId === req.docId ? { ...item, status: decision, expiry } : item))
+    );
+  };
   return (
     <div className="min-h-screen bg-[#0a0a0c] text-zinc-100 font-sans">
       <header className="sticky top-0 z-30 bg-[#0a0a0c]/80 backdrop-blur-xl border-b border-white/5">
@@ -2573,6 +2595,69 @@ export default function App() {
                   {editingId && <button type="button" onClick={() => { setForm(emptyForm); setEditingId(null); }} className="px-4 py-2.5 rounded-lg bg-zinc-800 text-white text-sm">Cancel</button>}
                 </div>
               </form>
+
+              <div className="bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden divide-y divide-zinc-900">
+                <div className="p-4 flex items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-base font-bold text-white">Manual UPI Rental Requests</h2>
+                    <p className="text-xs text-zinc-400">Verify UTR in your UPI app before approving access.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={loadRentalRequests}
+                    className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-xs text-zinc-200 flex items-center gap-1.5"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingRequests ? 'animate-spin' : ''}`} /> Refresh
+                  </button>
+                </div>
+                {rentalRequests.length === 0 ? (
+                  <div className="p-4 text-xs text-zinc-400">No rental requests found.</div>
+                ) : (
+                  rentalRequests.map((req) => (
+                    <div key={req.docId} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="text-sm font-semibold text-white truncate">
+                          {req.title} · ₹{req.amount} ({req.rentHours}h)
+                        </p>
+                        <p className="text-xs text-zinc-400 break-all">
+                          UTR: <span className="font-mono text-amber-300">{req.utrRef || '—'}</span> · User: {req.userEmail || req.uid}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`px-2 py-1 rounded text-[11px] font-bold uppercase ${
+                            req.status === 'approved'
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : req.status === 'rejected'
+                              ? 'bg-red-500/20 text-red-300'
+                              : 'bg-amber-500/20 text-amber-300'
+                          }`}
+                        >
+                          {req.status}
+                        </span>
+                        {req.status !== 'approved' && (
+                          <button
+                            type="button"
+                            onClick={() => handleReviewRental(req, 'approved')}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold"
+                          >
+                            Approve
+                          </button>
+                        )}
+                        {req.status !== 'rejected' && (
+                          <button
+                            type="button"
+                            onClick={() => handleReviewRental(req, 'rejected')}
+                            className="px-3 py-1.5 rounded-lg bg-red-900/70 hover:bg-red-800 text-red-200 text-xs font-bold"
+                          >
+                            Reject
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
 
               <div className="bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden divide-y divide-zinc-900">
                 {movies.map((m) => (
