@@ -1068,6 +1068,65 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
 
   const isRentLocked = Boolean(movie.isRentOnly) && rentalHoursLeft <= 0;
 
+  const firstEp = movie?.seasons?.[0]?.episodes?.[0]
+    ? { ...movie.seasons[0].episodes[0], season: movie.seasons[0].number }
+    : null;
+  const progressKey = `cineplay_progress_${movie.id}_${
+    firstEp ? `s${firstEp.season}e${firstEp.number}` : 'main'
+  }`;
+  const savedProgress = (() => {
+    try {
+      return parseFloat(localStorage.getItem(progressKey) || '0');
+    } catch {
+      return 0;
+    }
+  })();
+  const hasResume = savedProgress > 2;
+
+  const previewUrl =
+    movie?.sources?.[0]?.url ||
+    movie?.seasons?.[0]?.episodes?.[0]?.url ||
+    '';
+
+  const recommendations = useMemo(() => {
+    const others = (allMovies || []).filter((m) => m.id !== movie.id && m.enabled !== false);
+    return others
+      .sort((a, b) => {
+        const scoreA = (a.genre === movie.genre ? 2 : 0) + (a.language === movie.language ? 1 : 0);
+        const scoreB = (b.genre === movie.genre ? 2 : 0) + (b.language === movie.language ? 1 : 0);
+        return scoreB - scoreA || (b.rating || 0) - (a.rating || 0);
+      })
+      .slice(0, 6);
+  }, [allMovies, movie.id, movie.genre, movie.language]);
+
+  const handleLoadedMetadata = (e) => {
+    const vid = e.currentTarget;
+    const dur = vid.duration || 0;
+    if (dur > 90) {
+      const minStart = dur * 0.1;
+      const maxStart = Math.max(minStart + 10, dur * 0.7 - 60);
+      const randomStart = minStart + Math.random() * (maxStart - minStart);
+      startOffsetRef.current = randomStart;
+      vid.currentTime = randomStart;
+    } else {
+      startOffsetRef.current = 0;
+    }
+    vid.muted = isMuted;
+    vid.play().catch(() => {
+      setIsMuted(true);
+      vid.muted = true;
+      vid.play().catch(() => {});
+    });
+  };
+
+  const handleTimeUpdate = (e) => {
+    const vid = e.currentTarget;
+    if (vid.currentTime - startOffsetRef.current >= 60) {
+      vid.pause();
+      setPreviewEnded(true);
+    }
+  };
+
   const handleConfirmRent = async () => {
     const cleanRef = upiRef.trim();
     if (!cleanRef || cleanRef.length < 6) {
@@ -1294,6 +1353,48 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
                     {rentSubmitting ? 'Submitting...' : 'Submit for Verification'}
                   </button>
                 </div>
+              </div>
+            </div>
+          )}
+
+          <p className="text-zinc-200 text-sm sm:text-base leading-relaxed">{movie.description}</p>
+          {movie.cast && (
+            <p className="text-xs sm:text-sm text-zinc-400">
+              <span className="text-zinc-200 font-semibold">Cast:</span> {movie.cast}
+            </p>
+          )}
+
+          {recommendations.length > 0 && (
+            <div className="space-y-3 pt-4 border-t border-zinc-800">
+              <h3 className="text-white font-bold text-base sm:text-lg">More Like This</h3>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {recommendations.map((rec) => (
+                  <button
+                    key={rec.id}
+                    onClick={() => onSelectMovie && onSelectMovie(rec)}
+                    className="group text-left rounded-xl overflow-hidden bg-zinc-900 border border-zinc-800 hover:border-white/30 transition"
+                  >
+                    <div className="relative aspect-video bg-black overflow-hidden">
+                      <img
+                        src={rec.backdrop || rec.poster}
+                        alt={rec.title}
+                        className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
+                      <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/75 text-[10px] font-bold text-amber-300">
+                        ★ {rec.rating || 8.0}
+                      </span>
+                    </div>
+                    <div className="p-2.5 space-y-0.5">
+                      <p className="text-xs sm:text-sm font-semibold text-white truncate group-hover:text-[#E50914] transition">
+                        {rec.title}
+                      </p>
+                      <p className="text-[11px] text-zinc-400">
+                        {rec.year} • {rec.language} • {rec.genre}
+                      </p>
+                    </div>
+                  </button>
+                ))}
               </div>
             </div>
           )}
