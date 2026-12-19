@@ -359,11 +359,38 @@ const AuthModal = ({ initialMode = 'login', onClose, onAuthSuccess }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [resetMessage, setResetMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const handleForgotPassword = async () => {
+    setError('');
+    setResetMessage('');
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) {
+      setError('Please enter your email address to reset your password.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await fbAuthRequest('accounts:sendOobCode', {
+        requestType: 'PASSWORD_RESET',
+        email: cleanEmail
+      });
+      setResetMessage(`Password reset link sent to ${cleanEmail}. Check your inbox or spam folder.`);
+    } catch (err) {
+      const msg = String(err?.message || '');
+      if (msg.includes('EMAIL_NOT_FOUND')) setError('No account found with this email address.');
+      else if (msg.includes('INVALID_EMAIL')) setError('Please enter a valid email address.');
+      else setError(msg || 'Failed to send password reset email.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setResetMessage('');
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !password.trim()) {
       setError('Please enter email and password.');
@@ -478,7 +505,7 @@ const AuthModal = ({ initialMode = 'login', onClose, onAuthSuccess }) => {
         <div className="flex p-1 rounded-xl bg-zinc-900 border border-zinc-800">
           <button
             type="button"
-            onClick={() => { setMode('signup'); setError(''); }}
+            onClick={() => { setMode('signup'); setError(''); setResetMessage(''); }}
             className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition ${
               mode === 'signup' ? 'bg-[#E50914] text-white' : 'text-zinc-400 hover:text-white'
             }`}
@@ -487,7 +514,7 @@ const AuthModal = ({ initialMode = 'login', onClose, onAuthSuccess }) => {
           </button>
           <button
             type="button"
-            onClick={() => { setMode('login'); setError(''); }}
+            onClick={() => { setMode('login'); setError(''); setResetMessage(''); }}
             className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition ${
               mode === 'login' ? 'bg-[#E50914] text-white' : 'text-zinc-400 hover:text-white'
             }`}
@@ -543,7 +570,20 @@ const AuthModal = ({ initialMode = 'login', onClose, onAuthSuccess }) => {
             onChange={(e) => setPassword(e.target.value)}
             className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-[#E50914] text-sm text-white outline-none"
           />
+          {mode === 'login' && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleForgotPassword}
+                className="text-xs text-zinc-400 hover:text-white transition disabled:opacity-60"
+              >
+                Forgot password?
+              </button>
+            </div>
+          )}
           {error && <p className="text-xs text-red-400 font-medium">{error}</p>}
+          {resetMessage && <p className="text-xs text-emerald-400 font-medium">{resetMessage}</p>}
           <button
             type="submit"
             disabled={submitting}
@@ -559,68 +599,73 @@ const AuthModal = ({ initialMode = 'login', onClose, onAuthSuccess }) => {
 
 const SAMPLE_MOVIES = [
   {
-    "id": "m_1797597565746",
-    "title": "ENE Repeat",
-    "type": "Movie",
-    "description": "The gang from Ee Nagaraniki Emaindi is back with Part 2, bringing the same chaos, friendships, and unfiltered love for life, but this time with plenty of unfinished business. As old bonds are tested and new adventures unfold, another unforgettable ride filled with fun, madness, and heartfelt moments begins.",
-    "poster": "https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/E8vDc_W8CLv7-yMQu8KMEC7Rrr8/AAAABVLClWjGL_54TjF-pngc4fCk0wULXNuly9P-7vd-lVkgVt0llyYoNp2twiwG3OUWrepYe0REkIBDxPPfx43NTAJocg5yvVqSis-a.webp?r=7ee",
-    "backdrop": "https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/E8vDc_W8CLv7-yMQu8KMEC7Rrr8/AAAABVLClWjGL_54TjF-pngc4fCk0wULXNuly9P-7vd-lVkgVt0llyYoNp2twiwG3OUWrepYe0REkIBDxPPfx43NTAJocg5yvVqSis-a.webp?r=7ee",
-    "logo": "https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/PDoBjt9dqX4c-jt8BV7fTSHOMzA/AAAABeMLfELNuvo3w8CGr0Q3okgo9hRELxjel1oreEEEiAB-ruo-cMgeLPr_qST_aN_nO4IhkNPo5sA-Us9XgWjwtsQ_9_lcfDpwU5WD231vptg.webp?r=49b",
-    "trailerUrl": "",
-    "year": 2026,
-    "language": "Telugu",
-    "genre": "Comedy",
-    "rating": 9,
-    "cast": "",
-    "featured": false,
-    "trending": false,
-    "upcoming": false,
-    "releaseDate": "",
-    "isRentOnly": true,
-    "rentPrice": 49,
-    "rentHours": 48,
-    "enabled": true,
-    "sources": [
+    id: 'm_1797597565746',
+    title: 'ENE Repeat',
+    type: 'Movie',
+    description:
+      'The gang from Ee Nagaraniki Emaindi is back with Part 2, bringing the same chaos, friendships, and unfiltered love for life, but this time with plenty of unfinished business. As old bonds are tested and new adventures unfold, another unforgettable ride filled with fun, madness, and heartfelt moments begins.',
+    poster:
+      'https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/E8vDc_W8CLv7-yMQu8KMEC7Rrr8/AAAABVLClWjGL_54TjF-pngc4fCk0wULXNuly9P-7vd-lVkgVt0llyYoNp2twiwG3OUWrepYe0REkIBDxPPfx43NTAJocg5yvVqSis-a.webp?r=7ee',
+    backdrop:
+      'https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/E8vDc_W8CLv7-yMQu8KMEC7Rrr8/AAAABVLClWjGL_54TjF-pngc4fCk0wULXNuly9P-7vd-lVkgVt0llyYoNp2twiwG3OUWrepYe0REkIBDxPPfx43NTAJocg5yvVqSis-a.webp?r=7ee',
+    trailerUrl: '',
+    year: 2026,
+    language: 'Telugu',
+    genre: 'Comedy',
+    rating: 8,
+    cast: '',
+    featured: true,
+    trending: false,
+    upcoming: false,
+    releaseDate: '',
+    isRentOnly: false,
+    rentPrice: 49,
+    rentHours: 48,
+    enabled: true,
+    sources: [
       {
-        "label": "Mirror",
-        "quality": "1080p",
-        "url": "https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/ENE%20Repeat.mp4"
+        label: 'Mirror',
+        quality: '1080p',
+        url: 'https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/ENE%20Repeat.mp4'
       }
     ],
-    "subtitles": [],
-    "seasons": []
+    subtitles: [],
+    seasons: [],
+    logo:
+      'https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/PDoBjt9dqX4c-jt8BV7fTSHOMzA/AAAABeMLfELNuvo3w8CGr0Q3okgo9hRELxjel1oreEEEiAB-ruo-cMgeLPr_qST_aN_nO4IhkNPo5sA-Us9XgWjwtsQ_9_lcfDpwU5WD231vptg.webp?r=49b'
   },
   {
-    "id": "m_1797595286336",
-    "title": "Orijinal",
-    "type": "Movie",
-    "description": "Orijinal is a time-travel story that blends humour, fantasy, thriller, and emotion. At its heart is the unusual bond between two versions of the same person from different timelines, whose unexpected encounter leads to a unique journey of friendship, identity, and fate.",
-    "poster": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10",
-    "backdrop": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10",
-    "logo": "https://mena-img-cdn-lb.aws.playco.com/simplysouth/ORIJINALY2026MML/ORIJINALY2026MML-title-logo-en.png",
-    "trailerUrl": "",
-    "year": 2026,
-    "language": "Telugu",
-    "genre": "Drama",
-    "rating": 8,
-    "cast": "",
-    "featured": true,
-    "trending": false,
-    "upcoming": false,
-    "releaseDate": "",
-    "isRentOnly": false,
-    "rentPrice": 49,
-    "rentHours": 48,
-    "enabled": true,
-    "sources": [
+    id: 'm_1797595286336',
+    title: 'Orijinal',
+    type: 'Movie',
+    description:
+      'Orijinal is a time-travel story that blends humour, fantasy, thriller, and emotion. At its heart is the unusual bond between two versions of the same person from different timelines, whose unexpected encounter leads to a unique journey of friendship, identity, and fate.',
+    poster: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10',
+    backdrop: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10',
+    trailerUrl: '',
+    year: 2026,
+    language: 'Telugu',
+    genre: 'Drama',
+    rating: 8,
+    cast: '',
+    featured: false,
+    trending: false,
+    upcoming: false,
+    releaseDate: '',
+    isRentOnly: false,
+    rentPrice: 49,
+    rentHours: 48,
+    enabled: true,
+    sources: [
       {
-        "label": "Direct HD",
-        "quality": "1080p",
-        "url": "https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/Orijinal.mp4"
+        label: 'Direct HD',
+        quality: '1080p',
+        url: 'https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/Orijinal.mp4'
       }
     ],
-    "subtitles": [],
-    "seasons": []
+    subtitles: [],
+    seasons: [],
+    logo: 'https://mena-img-cdn-lb.aws.playco.com/simplysouth/ORIJINALY2026MML/ORIJINALY2026MML-title-logo-en.png'
   }
 ];
 
