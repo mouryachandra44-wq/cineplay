@@ -900,7 +900,14 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
 
           {previewUrl && isPreviewReady && !previewEnded && (
             <button
-              onClick={() => setIsMuted((prev) => !prev)}
+              onClick={() => {
+                const next = !isMuted;
+                setIsMuted(next);
+                if (previewRef.current) {
+                  previewRef.current.muted = next;
+                  if (!next) previewRef.current.volume = 1;
+                }
+              }}
               className="absolute bottom-5 right-5 z-20 p-2 rounded-full bg-black/60 hover:bg-black/85 border border-white/25 text-white transition"
               title={isMuted ? 'Unmute Preview' : 'Mute Preview'}
             >
@@ -1023,72 +1030,241 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
   );
 };
 
+const MovieCard = ({ movie, idx, total, ranked, onSelect }) => {
+  const [showPreview, setShowPreview] = useState(false);
+  const [isReady, setIsReady] = useState(false);
+  const [isMuted, setIsMuted] = useState(true);
+  const hoverTimerRef = useRef(null);
+  const videoRef = useRef(null);
+  const startOffsetRef = useRef(0);
+
+  const previewUrl =
+    movie?.sources?.[0]?.url ||
+    movie?.seasons?.[0]?.episodes?.[0]?.url ||
+    '';
+
+  const handleMouseEnter = () => {
+    if (!previewUrl) return;
+    clearTimeout(hoverTimerRef.current);
+    hoverTimerRef.current = setTimeout(() => {
+      setShowPreview(true);
+    }, 1000);
+  };
+
+  const handleMouseLeave = () => {
+    clearTimeout(hoverTimerRef.current);
+    setShowPreview(false);
+    setIsReady(false);
+    if (videoRef.current) {
+      videoRef.current.pause();
+    }
+  };
+
+  useEffect(() => {
+    return () => clearTimeout(hoverTimerRef.current);
+  }, []);
+
+  const handleLoadedMetadata = (e) => {
+    const vid = e.currentTarget;
+    const dur = vid.duration || 0;
+    if (dur > 90) {
+      const minStart = dur * 0.1;
+      const maxStart = Math.max(minStart + 10, dur * 0.7 - 60);
+      const randomStart = minStart + Math.random() * (maxStart - minStart);
+      startOffsetRef.current = randomStart;
+      vid.currentTime = randomStart;
+    } else {
+      startOffsetRef.current = 0;
+    }
+    vid.muted = isMuted;
+    vid.play().catch(() => {
+      setIsMuted(true);
+      vid.muted = true;
+      vid.play().catch(() => {});
+    });
+  };
+
+  const handleTimeUpdate = (e) => {
+    const vid = e.currentTarget;
+    if (vid.currentTime - startOffsetRef.current >= 60) {
+      vid.pause();
+      setShowPreview(false);
+      setIsReady(false);
+    }
+  };
+
+  const num = String(idx + 1).padStart(2, '0');
+  const originClass =
+    idx === 0 ? 'origin-left' : idx === total - 1 ? 'origin-right' : 'origin-center';
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => onSelect(movie)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect(movie);
+        }
+      }}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      className={`group relative shrink-0 text-left focus:outline-none cursor-pointer transition-all duration-300 ease-out ${originClass} ${
+        showPreview ? 'z-50 scale-[1.55] -translate-y-6' : 'z-0'
+      } ${ranked ? 'flex items-end w-52 sm:w-64' : 'w-44 sm:w-56 md:w-60'}`}
+    >
+      {ranked && (
+        <span
+          className="text-6xl sm:text-7xl font-black leading-none select-none -mr-3 z-10 text-[#0a0a0c]"
+          style={{ WebkitTextStroke: '2px rgba(255,255,255,0.45)' }}
+        >
+          {idx + 1}
+        </span>
+      )}
+      <div
+        className={`w-full rounded-xl overflow-hidden transition-all duration-300 ${
+          showPreview
+            ? 'bg-[#181818] border border-white/25 shadow-[0_24px_60px_rgba(0,0,0,0.95)] ring-1 ring-white/10'
+            : 'space-y-2'
+        }`}
+      >
+        <div
+          className={`relative aspect-video overflow-hidden bg-zinc-900 transition-all duration-300 ${
+            showPreview
+              ? 'rounded-t-xl'
+              : 'rounded-xl border border-white/5 group-hover:border-white/25 shadow-lg'
+          }`}
+        >
+          <img
+            src={movie.backdrop || movie.poster}
+            alt={movie.title}
+            className="w-full h-full object-cover"
+          />
+          {showPreview && previewUrl && (
+            <video
+              ref={videoRef}
+              src={previewUrl}
+              muted={isMuted}
+              playsInline
+              preload="metadata"
+              onLoadedMetadata={handleLoadedMetadata}
+              onPlaying={() => setIsReady(true)}
+              onTimeUpdate={handleTimeUpdate}
+              onError={() => {
+                setShowPreview(false);
+                setIsReady(false);
+              }}
+              className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${
+                isReady ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-black/20 pointer-events-none" />
+          <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/75 backdrop-blur text-[10px] font-bold text-zinc-200 font-mono">
+            {num}
+          </div>
+          {showPreview && movie.logo && (
+            <img
+              src={movie.logo}
+              alt={movie.title}
+              className={`absolute bottom-2 left-2.5 z-10 max-h-10 sm:max-h-12 max-w-[65%] object-contain drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)] pointer-events-none transition-opacity duration-500 ${
+                isReady ? 'opacity-100' : 'opacity-90'
+              }`}
+            />
+          )}
+          {showPreview && isReady && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                const next = !isMuted;
+                setIsMuted(next);
+                if (videoRef.current) {
+                  videoRef.current.muted = next;
+                  if (!next) videoRef.current.volume = 1;
+                }
+              }}
+              className="absolute bottom-2 right-2 z-20 p-1.5 rounded-full bg-black/70 hover:bg-black/90 border border-white/30 text-white transition"
+              title={isMuted ? 'Unmute Preview' : 'Mute Preview'}
+            >
+              {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+            </button>
+          )}
+          {movie.upcoming ? (
+            <div className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-amber-400 text-black text-[9px] font-bold tracking-wide">
+              {movie.releaseDate || 'Coming Soon'}
+            </div>
+          ) : movie.year >= 2025 ? (
+            <div className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-white text-black text-[9px] font-bold tracking-wide">
+              New release
+            </div>
+          ) : null}
+        </div>
+        <div className={showPreview ? 'p-3 space-y-1.5' : 'px-0.5 space-y-0.5'}>
+          {showPreview ? (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-6 h-6 rounded-full bg-white text-black flex items-center justify-center shadow">
+                    <Play className="w-3 h-3 fill-current ml-0.5" />
+                  </span>
+                  <span className="text-[10px] font-bold text-emerald-400">
+                    {Math.round((movie.rating || 8) * 10)}% Match
+                  </span>
+                </div>
+                <span className="text-[10px] text-amber-300 font-semibold">★ {movie.rating || 8.0}</span>
+              </div>
+              <p className="text-white text-xs font-bold truncate">{movie.title}</p>
+              <p className="text-[10px] text-zinc-400 flex items-center gap-1.5 truncate">
+                <span>{movie.year}</span>
+                <span>·</span>
+                <span>{movie.language}</span>
+                <span>·</span>
+                <span>{movie.genre}</span>
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-white text-xs sm:text-sm font-semibold truncate group-hover:text-[#E50914] transition">
+                {movie.title}
+              </p>
+              <p className="text-[11px] text-zinc-400 flex items-center gap-1.5">
+                <span className="text-amber-400 font-semibold">★ {movie.rating || 8.0}</span>
+                <span>·</span>
+                <span>{movie.year}</span>
+                <span>·</span>
+                <span>{movie.type === 'Web Series' ? 'Show' : 'Movie'}</span>
+              </p>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const MovieRow = ({ title, movies, onSelect, iconType, ranked = false }) => {
   if (!movies.length) return null;
   return (
-    <section className="space-y-3 group/row">
+    <section className="space-y-1 group/row relative hover:z-30">
       <h2 className="text-base sm:text-xl font-bold text-white tracking-tight flex items-center gap-2 px-1">
         {iconType === 'trending' && <TrendingUp className="w-4 h-4 text-[#E50914]" />}
         {iconType === 'calendar' && <Calendar className="w-4 h-4 text-[#E50914]" />}
         {iconType === 'tv' && <Tv className="w-4 h-4 text-[#E50914]" />}
         {title}
       </h2>
-      <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-4 scrollbar-thin">
-        {movies.map((m, idx) => {
-          const num = String(idx + 1).padStart(2, '0');
-          return (
-            <button
-              key={m.id}
-              onClick={() => onSelect(m)}
-              className={`group relative shrink-0 text-left focus:outline-none ${
-                ranked ? 'flex items-end w-52 sm:w-64' : 'w-44 sm:w-56 md:w-60'
-              }`}
-            >
-              {ranked && (
-                <span
-                  className="text-6xl sm:text-7xl font-black leading-none select-none -mr-3 z-10 text-[#0a0a0c]"
-                  style={{ WebkitTextStroke: '2px rgba(255,255,255,0.45)' }}
-                >
-                  {idx + 1}
-                </span>
-              )}
-              <div className="w-full space-y-2">
-                <div className="relative aspect-video rounded-xl overflow-hidden bg-zinc-900 border border-white/5 group-hover:border-white/25 group-hover:scale-[1.03] transition-all duration-300 shadow-lg">
-                  <img
-                    src={m.backdrop || m.poster}
-                    alt={m.title}
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/20" />
-                  <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/75 backdrop-blur text-[10px] font-bold text-zinc-200 font-mono">
-                    {num}
-                  </div>
-                  {m.upcoming ? (
-                    <div className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-amber-400 text-black text-[9px] font-bold tracking-wide">
-                      {m.releaseDate || 'Coming Soon'}
-                    </div>
-                  ) : m.year >= 2025 ? (
-                    <div className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-white text-black text-[9px] font-bold tracking-wide">
-                      New release
-                    </div>
-                  ) : null}
-                </div>
-                <div className="px-0.5 space-y-0.5">
-                  <p className="text-white text-xs sm:text-sm font-semibold truncate group-hover:text-[#E50914] transition">
-                    {m.title}
-                  </p>
-                  <p className="text-[11px] text-zinc-400 flex items-center gap-1.5">
-                    <span className="text-amber-400 font-semibold">★ {m.rating || 8.0}</span>
-                    <span>·</span>
-                    <span>{m.year}</span>
-                    <span>·</span>
-                    <span>{m.type === 'Web Series' ? 'Show' : 'Movie'}</span>
-                  </p>
-                </div>
-              </div>
-            </button>
-          );
-        })}
+      <div className="flex gap-3 sm:gap-4 overflow-x-auto pt-28 pb-24 -mt-16 px-10 -mx-10 scrollbar-thin">
+        {movies.map((m, idx) => (
+          <MovieCard
+            key={m.id}
+            movie={m}
+            idx={idx}
+            total={movies.length}
+            ranked={ranked}
+            onSelect={onSelect}
+          />
+        ))}
       </div>
     </section>
   );
