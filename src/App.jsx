@@ -6,7 +6,7 @@ import {
   RotateCcw, RotateCw, Loader2, LogOut,
   Sparkles, TrendingUp, Calendar, Globe, Link as LinkIcon,
   Copy, RefreshCw
-} from 'lucide-react';x
+} from 'lucide-react';
 
 const LANGUAGES = ['Telugu', 'Tamil', 'Hindi', 'Malayalam', 'Kannada', 'English'];
 const GENRES = ['Action', 'Drama', 'Sci-Fi', 'Thriller', 'Romance', 'Comedy', 'Horror', 'Adventure', 'Crime'];
@@ -22,66 +22,7 @@ const detectFormat = (url = '') => {
   return 'DIRECT';
 };
 
-const SAMPLE_MOVIES = [
-  {
-    "id": "m_1797597565746",
-    "title": "ENE Repeat",
-    "type": "Movie",
-    "description": "The gang from Ee Nagaraniki Emaindi is back with Part 2, bringing the same chaos, friendships, and unfiltered love for life, but this time with plenty of unfinished business. As old bonds are tested and new adventures unfold, another unforgettable ride filled with fun, madness, and heartfelt moments begins.",
-    "poster": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTB_e5P9PSzCkY2xw60-i0EptCE3dfUax62YaMbXe23Vw&s=10",
-    "backdrop": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTB_e5P9PSzCkY2xw60-i0EptCE3dfUax62YaMbXe23Vw&s=10",
-    "trailerUrl": "",
-    "year": 2026,
-    "language": "Telugu",
-    "genre": "Comedy",
-    "rating": 8,
-    "cast": "",
-    "featured": true,
-    "trending": false,
-    "enabled": true,
-    "sources": [
-      {
-        "label": "Mirror",
-        "quality": "1080p",
-        "url": "https://rd8.seedr.cc/ff_get/1421649/6043919340/www.5MovieRulz.company%20-%20ENE%20Repeat%20%282026%29%201080p%20Telugu%20HQ%20HDRip%20-%20HEVC%20-%20x265%20-%20%28DD%2B5.1%20-%20192Kbps%20%26%20AAC%29%20-%201.5GB%20-%20ESub.mp4?st=dyw2NWb6uBkj5zut5ierVw&e=1797688313"
-      },
-      {
-        "label": "Mirror",
-        "quality": "720p",
-        "url": "https://rd3.seedr.cc/ff_get/1421649/6043919675/www.5MovieRulz.company%20-%20ENE%20Repeat%20%282026%29%20Telugu%20HQ%20HDRip%20-%20x264%20-%20AAC%20-%20700MB%20-%20ESub.mkv?st=PX13kdCFww_9aOvH8wZW5Q&e=1797683890"
-      }
-    ],
-    "subtitles": [],
-    "seasons": [],
-    "logo": "https://cdn.shopify.com/s/files/1/0723/6884/8953/files/p_ene_title_1.png?v=1794083187"
-  },
-  {
-    "id": "m_1797595286336",
-    "title": "Orijinal",
-    "type": "Movie",
-    "description": "Orijinal is a time-travel story that blends humour, fantasy, thriller, and emotion. At its heart is the unusual bond between two versions of the same person from different timelines, whose unexpected encounter leads to a unique journey of friendship, identity, and fate.",
-    "poster": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10",
-    "backdrop": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10",
-    "trailerUrl": "",
-    "year": 2026,
-    "language": "Telugu",
-    "genre": "Drama",
-    "rating": 8,
-    "cast": "",
-    "featured": false,
-    "trending": false,
-    "enabled": true,
-    "sources": [
-      {
-        "label": "Direct HD",
-        "quality": "1080p",
-        "url": "https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/Orijinal.mp4"
-      }
-    ],
-    "subtitles": [],
-    "seasons": []
-  }
-];
+const SAMPLE_MOVIES = [ { "id": "m_1797597565746", "title": "ENE Repeat", "type": "Movie", "description": "The gang from Ee Nagaraniki Emaindi is back with Part 2, bringing the same chaos, friendships, and unfiltered love for life, but this time with plenty of unfinished business. As old bonds are tested and new adventures unfold, another unforgettable ride filled with fun, madness, and heartfelt moments begins.", "poster": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTB_e5P9PSzCkY2xw60-i0EptCE3dfUax62YaMbXe23Vw&s=10", "backdrop": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTB_e5P9PSzCkY2xw60-i0EptCE3dfUax62YaMbXe23Vw&s=10", "trailerUrl": "", "year": 2026, "language": "Telugu", "genre": "Comedy", "rating": 8, "cast": "", "featured": true, "trending": false, "enabled": true, "sources": [ { "label": "Mirror", "quality": "1080p", "url": "https://rd8.seedr.cc/ff_get/1421649/6043919340/www.5MovieRulz.company%20-%20ENE%20Repeat%20%282026%29%201080p%20Telugu%20HQ%20HDRip%20-%20HEVC%20-%20x265%20-%20%28DD%2B5.1%20-%20192Kbps%20%26%20AAC%29%20-%201.5GB%20-%20ESub.mp4?st=dyw2NWb6uBkj5zut5ierVw&e=1797688313" }, { "label": "Mirror", "quality": "720p", "url": "https://rd3.seedr.cc/ff_get/1421649/6043919675/www.5MovieRulz.company%20-%20ENE%20Repeat%20%282026%29%20Telugu%20HQ%20HDRip%20-%20x264%20-%20AAC%20-%20700MB%20-%20ESub.mkv?st=PX13kdCFww_9aOvH8wZW5Q&e=1797683890" } ], "subtitles": [], "seasons": [], "logo": "https://cdn.shopify.com/s/files/1/0723/6884/8953/files/p_ene_title_1.png?v=1794083187" }, { "id": "m_1797595286336", "title": "Orijinal", "type": "Movie", "description": "Orijinal is a time-travel story that blends humour, fantasy, thriller, and emotion. At its heart is the unusual bond between two versions of the same person from different timelines, whose unexpected encounter leads to a unique journey of friendship, identity, and fate.", "poster": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10", "backdrop": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10", "trailerUrl": "", "year": 2026, "language": "Telugu", "genre": "Drama", "rating": 8, "cast": "", "featured": false, "trending": false, "enabled": true, "sources": [ { "label": "Direct HD", "quality": "1080p", "url": "https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/Orijinal.mp4" } ], "subtitles": [], "seasons": [] } ];;
 
 const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   const videoRef = useRef(null);
