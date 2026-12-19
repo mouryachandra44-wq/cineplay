@@ -1026,17 +1026,50 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
   const [isMuted, setIsMuted] = useState(false);
   const [rentalHoursLeft, setRentalHoursLeft] = useState(() => getRentalRemainingHours(movie.id));
   const [showRentConfirm, setShowRentConfirm] = useState(false);
+  const [upiRef, setUpiRef] = useState('');
+  const [rentStatusMsg, setRentStatusMsg] = useState('');
+  const [rentSubmitting, setRentSubmitting] = useState(false);
+  const upiId = 'cineplay@upi';
 
   const isRentLocked = Boolean(movie.isRentOnly) && rentalHoursLeft <= 0;
 
-  const handleConfirmRent = () => {
+  const handleConfirmRent = async () => {
+    const cleanRef = upiRef.trim();
+    if (!cleanRef || cleanRef.length < 6) {
+      setRentStatusMsg('Please enter a valid UPI UTR / Transaction Reference ID.');
+      return;
+    }
+    setRentSubmitting(true);
+    setRentStatusMsg('');
     const hours = Number(movie.rentHours) || 48;
     const expiry = Date.now() + hours * 60 * 60 * 1000;
     try {
       localStorage.setItem(getRentalKey(movie.id), String(expiry));
     } catch {}
+    const session = getSavedSession();
+    const uid = safeText(currentUser?.id || session?.id);
+    const token = safeText(session?.idToken);
+    if (uid) {
+      await fbSetFirestoreDoc(
+        `artifacts/${appId}/users/${uid}/rentals/${encodeURIComponent(movie.id)}`,
+        {
+          movieId: movie.id,
+          title: movie.title,
+          amount: Number(movie.rentPrice) || 49,
+          method: 'MANUAL_UPI',
+          upiId,
+          utrRef: cleanRef,
+          status: 'submitted',
+          expiry,
+          updatedAt: Date.now()
+        },
+        token
+      );
+    }
     setRentalHoursLeft(hours);
+    setUpiRef('');
     setShowRentConfirm(false);
+    setRentSubmitting(false);
   };
 
   const firstEp = movie?.seasons?.[0]?.episodes?.[0]
@@ -1221,29 +1254,44 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
           )}
 
           {showRentConfirm && isRentLocked && (
-            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-400/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-bold text-amber-300">
-                  Rent &ldquo;{movie.title}&rdquo; for ₹{movie.rentPrice || 49}
-                </p>
-                <p className="text-xs text-zinc-300">
-                  Test mode: Unlock instantly for {movie.rentHours || 48} hours (no real payment).
-                </p>
+            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-400/30 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-bold text-amber-300">
+                    Manual UPI Rent — &ldquo;{movie.title}&rdquo; (₹{movie.rentPrice || 49})
+                  </p>
+                  <p className="text-xs text-zinc-300">
+                    Pay ₹{movie.rentPrice || 49} to UPI ID <span className="font-mono text-white font-semibold">{upiId}</span>, then enter UTR / Reference ID for {movie.rentHours || 48}h access.
+                  </p>
+                </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  onClick={() => setShowRentConfirm(false)}
-                  className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleConfirmRent}
-                  className="px-4 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-xs text-black font-bold"
-                >
-                  Pay &amp; Unlock
-                </button>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={upiRef}
+                  onChange={(e) => { setUpiRef(e.target.value); setRentStatusMsg(''); }}
+                  placeholder="Enter 12-digit UTR / Transaction Ref"
+                  className="flex-1 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-700 text-xs text-white outline-none focus:border-amber-400"
+                />
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => { setShowRentConfirm(false); setRentStatusMsg(''); }}
+                    className="px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={rentSubmitting}
+                    onClick={handleConfirmRent}
+                    className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-xs text-black font-bold"
+                  >
+                    {rentSubmitting ? 'Saving...' : 'Submit UTR & Unlock'}
+                  </button>
+                </div>
               </div>
+              {rentStatusMsg && <p className="text-xs text-red-400 font-medium">{rentStatusMsg}</p>}
             </div>
           )}
 
