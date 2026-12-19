@@ -559,73 +559,68 @@ const AuthModal = ({ initialMode = 'login', onClose, onAuthSuccess }) => {
 
 const SAMPLE_MOVIES = [
   {
-    id: 'm_1797597565746',
-    title: 'ENE Repeat',
-    type: 'Movie',
-    description:
-      'The gang from Ee Nagaraniki Emaindi is back with Part 2, bringing the same chaos, friendships, and unfiltered love for life, but this time with plenty of unfinished business. As old bonds are tested and new adventures unfold, another unforgettable ride filled with fun, madness, and heartfelt moments begins.',
-    poster:
-      'https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/E8vDc_W8CLv7-yMQu8KMEC7Rrr8/AAAABVLClWjGL_54TjF-pngc4fCk0wULXNuly9P-7vd-lVkgVt0llyYoNp2twiwG3OUWrepYe0REkIBDxPPfx43NTAJocg5yvVqSis-a.webp?r=7ee',
-    backdrop:
-      'https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/E8vDc_W8CLv7-yMQu8KMEC7Rrr8/AAAABVLClWjGL_54TjF-pngc4fCk0wULXNuly9P-7vd-lVkgVt0llyYoNp2twiwG3OUWrepYe0REkIBDxPPfx43NTAJocg5yvVqSis-a.webp?r=7ee',
-    trailerUrl: '',
-    year: 2026,
-    language: 'Telugu',
-    genre: 'Comedy',
-    rating: 8,
-    cast: '',
-    featured: true,
-    trending: false,
-    upcoming: false,
-    releaseDate: '',
-    isRentOnly: false,
-    rentPrice: 49,
-    rentHours: 48,
-    enabled: true,
-    sources: [
+    "id": "m_1797597565746",
+    "title": "ENE Repeat",
+    "type": "Movie",
+    "description": "The gang from Ee Nagaraniki Emaindi is back with Part 2, bringing the same chaos, friendships, and unfiltered love for life, but this time with plenty of unfinished business. As old bonds are tested and new adventures unfold, another unforgettable ride filled with fun, madness, and heartfelt moments begins.",
+    "poster": "https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/E8vDc_W8CLv7-yMQu8KMEC7Rrr8/AAAABVLClWjGL_54TjF-pngc4fCk0wULXNuly9P-7vd-lVkgVt0llyYoNp2twiwG3OUWrepYe0REkIBDxPPfx43NTAJocg5yvVqSis-a.webp?r=7ee",
+    "backdrop": "https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/E8vDc_W8CLv7-yMQu8KMEC7Rrr8/AAAABVLClWjGL_54TjF-pngc4fCk0wULXNuly9P-7vd-lVkgVt0llyYoNp2twiwG3OUWrepYe0REkIBDxPPfx43NTAJocg5yvVqSis-a.webp?r=7ee",
+    "logo": "https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/PDoBjt9dqX4c-jt8BV7fTSHOMzA/AAAABeMLfELNuvo3w8CGr0Q3okgo9hRELxjel1oreEEEiAB-ruo-cMgeLPr_qST_aN_nO4IhkNPo5sA-Us9XgWjwtsQ_9_lcfDpwU5WD231vptg.webp?r=49b",
+    "trailerUrl": "",
+    "year": 2026,
+    "language": "Telugu",
+    "genre": "Comedy",
+    "rating": 9,
+    "cast": "",
+    "featured": false,
+    "trending": false,
+    "upcoming": false,
+    "releaseDate": "",
+    "isRentOnly": true,
+    "rentPrice": 49,
+    "rentHours": 48,
+    "enabled": true,
+    "sources": [
       {
-        label: 'Mirror',
-        quality: '1080p',
-        url: 'https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/ENE%20Repeat.mp4'
+        "label": "Mirror",
+        "quality": "1080p",
+        "url": "https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/ENE%20Repeat.mp4"
       }
     ],
-    subtitles: [],
-    seasons: [],
-    logo:
-      'https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/PDoBjt9dqX4c-jt8BV7fTSHOMzA/AAAABeMLfELNuvo3w8CGr0Q3okgo9hRELxjel1oreEEEiAB-ruo-cMgeLPr_qST_aN_nO4IhkNPo5sA-Us9XgWjwtsQ_9_lcfDpwU5WD231vptg.webp?r=49b'
+    "subtitles": [],
+    "seasons": []
   },
   {
-    id: 'm_1797595286336',
-    title: 'Orijinal',
-    type: 'Movie',
-    description:
-      'Orijinal is a time-travel story that blends humour, fantasy, thriller, and emotion. At its heart is the unusual bond between two versions of the same person from different timelines, whose unexpected encounter leads to a unique journey of friendship, identity, and fate.',
-    poster: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10',
-    backdrop: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10',
-    trailerUrl: '',
-    year: 2026,
-    language: 'Telugu',
-    genre: 'Drama',
-    rating: 8,
-    cast: '',
-    featured: false,
-    trending: false,
-    upcoming: false,
-    releaseDate: '',
-    isRentOnly: false,
-    rentPrice: 49,
-    rentHours: 48,
-    enabled: true,
-    sources: [
+    "id": "m_1797595286336",
+    "title": "Orijinal",
+    "type": "Movie",
+    "description": "Orijinal is a time-travel story that blends humour, fantasy, thriller, and emotion. At its heart is the unusual bond between two versions of the same person from different timelines, whose unexpected encounter leads to a unique journey of friendship, identity, and fate.",
+    "poster": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10",
+    "backdrop": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10",
+    "logo": "https://mena-img-cdn-lb.aws.playco.com/simplysouth/ORIJINALY2026MML/ORIJINALY2026MML-title-logo-en.png",
+    "trailerUrl": "",
+    "year": 2026,
+    "language": "Telugu",
+    "genre": "Drama",
+    "rating": 8,
+    "cast": "",
+    "featured": true,
+    "trending": false,
+    "upcoming": false,
+    "releaseDate": "",
+    "isRentOnly": false,
+    "rentPrice": 49,
+    "rentHours": 48,
+    "enabled": true,
+    "sources": [
       {
-        label: 'Direct HD',
-        quality: '1080p',
-        url: 'https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/Orijinal.mp4'
+        "label": "Direct HD",
+        "quality": "1080p",
+        "url": "https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/Orijinal.mp4"
       }
     ],
-    subtitles: [],
-    seasons: [],
-    logo: 'https://mena-img-cdn-lb.aws.playco.com/simplysouth/ORIJINALY2026MML/ORIJINALY2026MML-title-logo-en.png'
+    "subtitles": [],
+    "seasons": []
   }
 ];
 
@@ -2297,9 +2292,6 @@ export default function App() {
                       {currentUser.name || 'User'}
                     </h1>
                     <p className="text-sm text-zinc-400">{currentUser.email}</p>
-                    <p className="text-[11px] text-emerald-400 font-semibold">
-                      Firebase Account Connected
-                    </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -2334,10 +2326,6 @@ export default function App() {
                 <div className="bg-[#181818] border border-white/10 rounded-2xl p-5 space-y-1">
                   <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Date of Birth</p>
                   <p className="text-base font-bold text-white">{currentUser.dob || 'Not set'}</p>
-                </div>
-                <div className="bg-[#181818] border border-white/10 rounded-2xl p-5 space-y-1 sm:col-span-2">
-                  <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">User ID (UID)</p>
-                  <p className="text-xs font-mono text-zinc-300 break-all">{currentUser.id || '—'}</p>
                 </div>
               </div>
 
