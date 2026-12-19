@@ -287,9 +287,11 @@ const getRentalRemainingHours = (movieId) => {
   }
 };
 
-const AuthModal = ({ onClose, onAuthSuccess }) => {
-  const [mode, setMode] = useState('signup');
+const AuthModal = ({ initialMode = 'login', onClose, onAuthSuccess }) => {
+  const [mode, setMode] = useState(initialMode);
   const [name, setName] = useState('');
+  const [gender, setGender] = useState('');
+  const [dob, setDob] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -311,6 +313,14 @@ const AuthModal = ({ onClose, onAuthSuccess }) => {
       setError('Please enter your name.');
       return;
     }
+    if (mode === 'signup' && !gender) {
+      setError('Please select your gender.');
+      return;
+    }
+    if (mode === 'signup' && !dob) {
+      setError('Please select your date of birth.');
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -325,7 +335,13 @@ const AuthModal = ({ onClose, onAuthSuccess }) => {
           displayName: name.trim(),
           returnSecureToken: true
         }).catch(() => {});
-        const safeUser = { id: data.localId, name: name.trim(), email: cleanEmail };
+        const safeUser = {
+          id: data.localId,
+          name: name.trim(),
+          gender,
+          dob,
+          email: cleanEmail
+        };
         saveSession({ ...safeUser, idToken: data.idToken, refreshToken: data.refreshToken });
         await fbSetFirestoreDoc(
           `artifacts/${appId}/users/${data.localId}/profile/info`,
@@ -339,9 +355,13 @@ const AuthModal = ({ onClose, onAuthSuccess }) => {
           password,
           returnSecureToken: true
         });
+        const saved = getSavedSession();
+        const sameUser = saved && saved.id === data.localId;
         const safeUser = {
           id: data.localId,
-          name: data.displayName || cleanEmail.split('@')[0],
+          name: data.displayName || (sameUser && saved.name) || cleanEmail.split('@')[0],
+          gender: sameUser ? saved.gender || '' : '',
+          dob: sameUser ? saved.dob || '' : '',
           email: data.email || cleanEmail
         };
         saveSession({ ...safeUser, idToken: data.idToken, refreshToken: data.refreshToken });
@@ -350,7 +370,9 @@ const AuthModal = ({ onClose, onAuthSuccess }) => {
     } catch (err) {
       const msg = String(err?.message || '');
       if (msg.includes('EMAIL_EXISTS')) setError('An account with this email already exists.');
-      else if (msg.includes('INVALID_LOGIN_CREDENTIALS') || msg.includes('INVALID_PASSWORD') || msg.includes('EMAIL_NOT_FOUND')) {
+      else if (msg.includes('CONFIGURATION_NOT_FOUND')) {
+        setError('Firebase Auth not enabled yet. Open Firebase Console → Authentication → Get started → Enable Email/Password.');
+      } else if (msg.includes('INVALID_LOGIN_CREDENTIALS') || msg.includes('INVALID_PASSWORD') || msg.includes('EMAIL_NOT_FOUND')) {
         setError('Invalid email or password.');
       } else setError(msg || 'Authentication failed.');
     } finally {
@@ -408,13 +430,36 @@ const AuthModal = ({ onClose, onAuthSuccess }) => {
 
         <form onSubmit={handleSubmit} className="space-y-3">
           {mode === 'signup' && (
-            <input
-              type="text"
-              placeholder="Full Name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-[#E50914] text-sm text-white outline-none"
-            />
+            <>
+              <input
+                type="text"
+                placeholder="Full Name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-[#E50914] text-sm text-white outline-none"
+              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <select
+                  value={gender}
+                  onChange={(e) => setGender(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-[#E50914] text-sm text-white outline-none"
+                >
+                  <option value="">Select Gender</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                  <option value="Prefer not to say">Prefer not to say</option>
+                </select>
+                <input
+                  type="date"
+                  value={dob}
+                  onChange={(e) => setDob(e.target.value)}
+                  aria-label="Date of Birth"
+                  title="Date of Birth"
+                  className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-[#E50914] text-sm text-white outline-none"
+                />
+              </div>
+            </>
           )}
           <input
             type="email"
@@ -1650,9 +1695,12 @@ export default function App() {
   const [fbUser, setFbUser] = useState(() => getSavedSession());
   const [currentUser, setCurrentUser] = useState(() => {
     const s = getSavedSession();
-    return s ? { id: s.id, name: s.name, email: s.email } : null;
+    return s
+      ? { id: s.id, name: s.name, email: s.email, gender: s.gender || '', dob: s.dob || '' }
+      : null;
   });
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState('login');
   const [showProfileMenu, setShowProfileMenu] = useState(false);
 
   // Sync user's cloud rentals to local cache whenever authenticated
@@ -2054,9 +2102,14 @@ export default function App() {
                 </button>
                 {showProfileMenu && (
                   <div className="absolute right-0 mt-2 w-60 bg-[#181818] border border-zinc-800 rounded-2xl p-3 shadow-2xl z-40 space-y-2">
-                    <div className="px-2 py-1 border-b border-zinc-800">
+                    <div className="px-2 py-1 border-b border-zinc-800 space-y-0.5">
                       <p className="text-sm font-bold text-white truncate">{currentUser.name}</p>
                       <p className="text-[11px] text-zinc-400 truncate">{currentUser.email}</p>
+                      {(currentUser.gender || currentUser.dob) && (
+                        <p className="text-[11px] text-zinc-400 truncate">
+                          {[currentUser.gender, currentUser.dob].filter(Boolean).join(' · ')}
+                        </p>
+                      )}
                     </div>
                     <button
                       onClick={handleLogout}
@@ -2069,7 +2122,10 @@ export default function App() {
               </div>
             ) : (
               <button
-                onClick={() => setShowAuthModal(true)}
+                onClick={() => {
+                  setAuthModalMode('login');
+                  setShowAuthModal(true);
+                }}
                 className="px-3.5 py-1.5 rounded-full bg-white hover:bg-zinc-200 text-black text-xs sm:text-sm font-bold flex items-center gap-1.5 transition"
               >
                 <UserIcon className="w-4 h-4" /> Sign In
@@ -2088,103 +2144,104 @@ export default function App() {
       </header>
 
       {view === 'home' && (
-        <main className="pb-20">
-          {!isFiltering && featuredMovie && (
-            <section
-              ref={heroSectionRef}
-              className="relative h-[68vh] sm:h-[82vh] w-full overflow-hidden -mt-16 bg-black"
-            >
-              <img
-                src={featuredMovie.backdrop || featuredMovie.poster}
-                alt={featuredMovie.title}
-                className="w-full h-full object-cover"
-              />
-              {heroPreviewUrl && !heroPreviewEnded && !selectedMovie && !playingData && (
-                <video
-                  key={heroPreviewUrl}
-                  ref={heroVideoRef}
-                  src={heroPreviewUrl}
-                  muted={heroMuted}
-                  playsInline
-                  preload="metadata"
-                  onLoadedMetadata={handleHeroLoadedMetadata}
-                  onPlaying={() => setHeroPreviewReady(true)}
-                  onTimeUpdate={handleHeroTimeUpdate}
-                  onError={() => setHeroPreviewEnded(true)}
-                  className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${
-                    heroPreviewReady ? 'opacity-100' : 'opacity-0'
-                  }`}
+        currentUser ? (
+          <main className="pb-20">
+            {!isFiltering && featuredMovie && (
+              <section
+                ref={heroSectionRef}
+                className="relative h-[68vh] sm:h-[82vh] w-full overflow-hidden -mt-16 bg-black"
+              >
+                <img
+                  src={featuredMovie.backdrop || featuredMovie.poster}
+                  alt={featuredMovie.title}
+                  className="w-full h-full object-cover"
                 />
-              )}
-              <div className="absolute inset-0 bg-gradient-to-r from-[#0a0a0c] via-[#0a0a0c]/65 to-transparent pointer-events-none" />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a0c] via-transparent to-black/50 pointer-events-none" />
-              {heroPreviewUrl && heroPreviewReady && !heroPreviewEnded && !selectedMovie && !playingData && (
-                <button
-                  onClick={() => {
-                    const next = !heroMuted;
-                    setHeroMuted(next);
-                    if (heroVideoRef.current) {
-                      heroVideoRef.current.muted = next;
-                      if (!next) heroVideoRef.current.volume = 1;
-                    }
-                  }}
-                  className="absolute bottom-24 sm:bottom-28 right-4 sm:right-12 z-20 p-2 rounded-full bg-black/60 hover:bg-black/85 border border-white/25 text-white transition"
-                  title={heroMuted ? 'Unmute Preview' : 'Mute Preview'}
-                >
-                  {heroMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                </button>
-              )}
-              <div className="absolute bottom-20 sm:bottom-28 left-4 sm:left-12 max-w-2xl space-y-4 sm:space-y-5 z-10">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur border border-white/15 text-xs font-semibold text-white">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                  <span>#1 in movies</span>
-                </div>
-                {featuredMovie.logo ? (
-                  <img
-                    src={featuredMovie.logo}
-                    alt={featuredMovie.title}
-                    className="max-h-24 sm:max-h-36 max-w-[260px] sm:max-w-[420px] object-contain drop-shadow-2xl"
+                {heroPreviewUrl && !heroPreviewEnded && !selectedMovie && !playingData && (
+                  <video
+                    key={heroPreviewUrl}
+                    ref={heroVideoRef}
+                    src={heroPreviewUrl}
+                    muted={heroMuted}
+                    playsInline
+                    preload="metadata"
+                    onLoadedMetadata={handleHeroLoadedMetadata}
+                    onPlaying={() => setHeroPreviewReady(true)}
+                    onTimeUpdate={handleHeroTimeUpdate}
+                    onError={() => setHeroPreviewEnded(true)}
+                    className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${
+                      heroPreviewReady ? 'opacity-100' : 'opacity-0'
+                    }`}
                   />
-                ) : (
-                  <h1 className="text-4xl sm:text-6xl font-black text-white leading-tight drop-shadow-2xl">
-                    {featuredMovie.title}
-                  </h1>
                 )}
-                <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-zinc-200">
-                  <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 font-bold border border-amber-400/30">
-                    ★ {featuredMovie.rating || 8.0}
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-100">
-                    {featuredMovie.year}
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-100">
-                    {featuredMovie.type === 'Web Series' ? 'Show' : 'Movie'}
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-100">
-                    {featuredMovie.language}
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-100">
-                    {featuredMovie.genre}
-                  </span>
-                </div>
-                <p className="text-zinc-200 text-sm sm:text-base line-clamp-3 drop-shadow">
-                  {featuredMovie.description}
-                </p>
-                <div className="flex flex-wrap gap-3 pt-2">
+                <div className="absolute inset-0 bg-gradient-to-r from-[#0a0a0c] via-[#0a0a0c]/65 to-transparent pointer-events-none" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a0c] via-transparent to-black/50 pointer-events-none" />
+                {heroPreviewUrl && heroPreviewReady && !heroPreviewEnded && !selectedMovie && !playingData && (
                   <button
-                    onClick={() =>
-                      setPlayingData({
-                        movie: featuredMovie,
-                        episode: featuredMovie.seasons?.[0]?.episodes?.[0]
-                          ? { ...featuredMovie.seasons[0].episodes[0], season: featuredMovie.seasons[0].number }
-                          : null
-                      })
-                    }
-                    className="px-7 py-2.5 sm:py-3 rounded-full bg-white hover:bg-zinc-200 text-black font-bold text-sm sm:text-base flex items-center gap-2 transition shadow-lg"
+                    onClick={() => {
+                      const next = !heroMuted;
+                      setHeroMuted(next);
+                      if (heroVideoRef.current) {
+                        heroVideoRef.current.muted = next;
+                        if (!next) heroVideoRef.current.volume = 1;
+                      }
+                    }}
+                    className="absolute bottom-24 sm:bottom-28 right-4 sm:right-12 z-20 p-2 rounded-full bg-black/60 hover:bg-black/85 border border-white/25 text-white transition"
+                    title={heroMuted ? 'Unmute Preview' : 'Mute Preview'}
                   >
-                    <Play className="w-5 h-5 fill-current" /> Play
+                    {heroMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
                   </button>
-                  <button
+                )}
+                <div className="absolute bottom-20 sm:bottom-28 left-4 sm:left-12 max-w-2xl space-y-4 sm:space-y-5 z-10">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur border border-white/15 text-xs font-semibold text-white">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                    <span>#1 in movies</span>
+                  </div>
+                  {featuredMovie.logo ? (
+                    <img
+                      src={featuredMovie.logo}
+                      alt={featuredMovie.title}
+                      className="max-h-24 sm:max-h-36 max-w-[260px] sm:max-w-[420px] object-contain drop-shadow-2xl"
+                    />
+                  ) : (
+                    <h1 className="text-4xl sm:text-6xl font-black text-white leading-tight drop-shadow-2xl">
+                      {featuredMovie.title}
+                    </h1>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-zinc-200">
+                    <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 font-bold border border-amber-400/30">
+                      ★ {featuredMovie.rating || 8.0}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-100">
+                      {featuredMovie.year}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-100">
+                      {featuredMovie.type === 'Web Series' ? 'Show' : 'Movie'}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-100">
+                      {featuredMovie.language}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-100">
+                      {featuredMovie.genre}
+                    </span>
+                  </div>
+                  <p className="text-zinc-200 text-sm sm:text-base line-clamp-3 drop-shadow">
+                    {featuredMovie.description}
+                  </p>
+                  <div className="flex flex-wrap gap-3 pt-2">
+                    <button
+                      onClick={() =>
+                        setPlayingData({
+                          movie: featuredMovie,
+                          episode: featuredMovie.seasons?.[0]?.episodes?.[0]
+                            ? { ...featuredMovie.seasons[0].episodes[0], season: featuredMovie.seasons[0].number }
+                            : null
+                        })
+                      }
+                      className="px-7 py-2.5 sm:py-3 rounded-full bg-white hover:bg-zinc-200 text-black font-bold text-sm sm:text-base flex items-center gap-2 transition shadow-lg"
+                    >
+                      <Play className="w-5 h-5 fill-current" /> Play
+                    </button>
+                    <button
                     onClick={() => setSelectedMovie(featuredMovie)}
                     className="px-7 py-2.5 sm:py-3 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 text-white font-semibold text-sm sm:text-base flex items-center gap-2 transition backdrop-blur-md"
                   >
@@ -2194,7 +2251,6 @@ export default function App() {
               </div>
             </section>
           )}
-
           <div
             className={`max-w-[1600px] mx-auto px-4 sm:px-8 space-y-10 relative z-10 ${
               !isFiltering ? '-mt-10 sm:-mt-14' : 'mt-6'
@@ -2339,7 +2395,31 @@ export default function App() {
               </>
             )}
           </div>
-        </main>
+          </main>
+        ) : (
+          <main className="max-w-lg mx-auto px-4 py-20 text-center">
+            <div className="bg-[#181818] border border-white/10 rounded-3xl p-8 sm:p-10 shadow-2xl space-y-5">
+              <div className="w-14 h-14 rounded-2xl bg-[#E50914]/15 border border-[#E50914]/40 text-[#E50914] flex items-center justify-center mx-auto">
+                <UserIcon className="w-7 h-7" />
+              </div>
+              <div className="space-y-2">
+                <h1 className="text-2xl sm:text-3xl font-black text-white">Sign in to watch CinePlay</h1>
+                <p className="text-sm text-zinc-400">
+                  Please create an account or log in to browse movies, resume playback, and manage your rentals.
+                </p>
+              </div>
+              <button
+                onClick={() => {
+                  setAuthModalMode('login');
+                  setShowAuthModal(true);
+                }}
+                className="w-full py-3 rounded-full bg-[#E50914] hover:bg-red-700 text-white font-bold text-sm sm:text-base transition shadow-lg"
+              >
+                Sign In / Create Account
+              </button>
+            </div>
+          </main>
+        )
       )}
 
       {view === 'admin' && (
@@ -2734,6 +2814,7 @@ export default function App() {
       )}
       {showAuthModal && (
         <AuthModal
+          initialMode={authModalMode}
           onClose={() => setShowAuthModal(false)}
           onAuthSuccess={(user) => {
             setFbUser(getSavedSession());
