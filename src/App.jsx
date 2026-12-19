@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
-  Play, Pause, Volume2, VolumeX, Maximize, Minimize, Settings,
-  Search, Plus, Edit2, Trash2, X, ChevronLeft, ChevronRight,
-  Star, Clock, Film, Tv, Shield, Check, AlertCircle, ExternalLink,
+  Play, Pause, Volume2, VolumeX, Maximize, Minimize,
+  Search, Plus, Edit2, Trash2, X, ChevronLeft,
+  Tv, Shield, Check, AlertCircle, ExternalLink,
   RotateCcw, RotateCw, Loader2, LogOut,
-  SlidersHorizontal, Sparkles, TrendingUp, Calendar, Globe, Link as LinkIcon,
+  Sparkles, TrendingUp, Calendar, Globe, Link as LinkIcon,
   Copy, RefreshCw
 } from 'lucide-react';
 
@@ -43,7 +43,7 @@ const SAMPLE_MOVIES = [
       {
         "label": "Mirror",
         "quality": "1080p",
-        "url": "https://rd8.seedr.cc/ff_get/1421649/6043919340/www.5MovieRulz.company%20-%20ENE%20Repeat%20%282026%29%201080p%20Telugu%20HQ%20HDRip%20-%20HEVC%20-%20x265%20-%20%28DD%2B5.1%20-%20192Kbps%20%26%20AAC%29%20-%201.5GB%20-%20ESub.mkv?st=UoRKyd2gRMDU-WKuZkDhoQ&e=1797683854"
+        "url": "https://rd8.seedr.cc/ff_get/1421649/6043919340/www.5MovieRulz.company%20-%20ENE%20Repeat%20%282026%29%201080p%20Telugu%20HQ%20HDRip%20-%20HEVC%20-%20x265%20-%20%28DD%2B5.1%20-%20192Kbps%20%26%20AAC%29%20-%201.5GB%20-%20ESub.mp4?st=dyw2NWb6uBkj5zut5ierVw&e=1797688313"
       },
       {
         "label": "Mirror",
@@ -68,7 +68,7 @@ const SAMPLE_MOVIES = [
     "genre": "Drama",
     "rating": 8,
     "cast": "",
-    "featured": true,
+    "featured": false,
     "trending": false,
     "enabled": true,
     "sources": [
@@ -104,17 +104,22 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== 'undefined' && (window.innerWidth < 768 || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent))
+    typeof window !== 'undefined' &&
+    (window.innerWidth < 768 || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent))
   );
+
   const allSources = currentEp
     ? [{ label: `S${currentEp.season}E${currentEp.number}`, quality: currentEp.quality || 'HD', url: currentEp.url }]
-    : (movie.sources || []);
+    : movie.sources || [];
   const activeSource = allSources[activeSourceIdx] || allSources[0];
   const rawUrl = activeSource?.url || '';
-  const finalUrl = proxyUrl && rawUrl && !rawUrl.startsWith(proxyUrl)
-    ? `${proxyUrl.replace(/\/$/, '')}/?url=${encodeURIComponent(rawUrl)}`
-    : rawUrl;
-  const progressKey = `cineplay_progress_${movie.id}_${currentEp ? `s${currentEp.season}e${currentEp.number}` : 'main'}`;
+  const finalUrl =
+    proxyUrl && rawUrl && !rawUrl.startsWith(proxyUrl)
+      ? `${proxyUrl.replace(/\/$/, '')}/?url=${encodeURIComponent(rawUrl)}`
+      : rawUrl;
+  const progressKey = `cineplay_progress_${movie.id}_${
+    currentEp ? `s${currentEp.season}e${currentEp.number}` : 'main'
+  }`;
 
   const fmtTime = (sec) => {
     if (!sec || isNaN(sec) || sec < 0) return '0:00';
@@ -200,12 +205,13 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
     const vid = videoRef.current;
     if (!document.fullscreenElement && !document.webkitFullscreenElement) {
       if (el?.requestFullscreen) {
-        el.requestFullscreen().then(() => {
-          screen.orientation?.lock?.('landscape').catch(() => {});
-        }).catch(() => {
-          // iOS Safari fallback: native video fullscreen
-          vid?.webkitEnterFullscreen?.();
-        });
+        el.requestFullscreen()
+          .then(() => {
+            screen.orientation?.lock?.('landscape').catch(() => {});
+          })
+          .catch(() => {
+            vid?.webkitEnterFullscreen?.();
+          });
       } else if (el?.webkitRequestFullscreen) {
         el.webkitRequestFullscreen();
       } else if (vid?.webkitEnterFullscreen) {
@@ -233,7 +239,8 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   };
 
   useEffect(() => {
-    const onResize = () => setIsMobile(window.innerWidth < 768 || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+    const onResize = () =>
+      setIsMobile(window.innerWidth < 768 || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
     window.addEventListener('resize', onResize);
     const onFsChange = () =>
       setIsFullscreen(Boolean(document.fullscreenElement || document.webkitFullscreenElement));
@@ -241,15 +248,17 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
     document.addEventListener('webkitfullscreenchange', onFsChange);
     setVideoError('');
     setIsLoading(false);
-    // Only auto-start playback on desktop; on mobile let the user tap Play cleanly
+
     if (!isMobile && videoRef.current) {
-      videoRef.current.play().then(() => {
-        setIsPlaying(true);
-      }).catch(() => {
-        setIsPlaying(false);
-        setShowControls(true);
-      });
+      videoRef.current
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch(() => {
+          setIsPlaying(false);
+          setShowControls(true);
+        });
     }
+
     return () => {
       window.removeEventListener('resize', onResize);
       document.removeEventListener('fullscreenchange', onFsChange);
@@ -258,11 +267,9 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
     };
   }, [finalUrl, isMobile]);
 
-  // Dedicated Mobile Player (native controls for smooth iOS/Android playback & fullscreen)
   if (isMobile) {
     return (
       <div className="fixed inset-0 z-50 bg-black flex flex-col justify-between select-none">
-        {/* Mobile Top Bar */}
         <div className="flex items-center justify-between px-3 py-3 bg-gradient-to-b from-black to-transparent">
           <div className="flex items-center gap-2.5 min-w-0">
             <button onClick={onClose} className="p-2 rounded-full bg-white/10 text-white shrink-0">
@@ -274,24 +281,16 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
               ) : (
                 <h2 className="text-white text-sm font-semibold truncate">{movie.title}</h2>
               )}
-              <p className="text-[11px] text-[#E50914]">{activeSource?.quality || 'HD'} • {detectFormat(rawUrl)}</p>
+              <p className="text-[11px] text-[#E50914]">
+                {activeSource?.quality || 'HD'} • {detectFormat(rawUrl)}
+              </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={() => setIsMobile(false)}
-              className="px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold"
-              title="Switch to Laptop View"
-            >
-              Laptop View
-            </button>
-            <button onClick={onClose} className="p-2 rounded-full bg-white/10 text-white shrink-0">
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+          <button onClick={onClose} className="p-2 rounded-full bg-white/10 text-white shrink-0">
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
-        {/* Mobile Video Area */}
         <div className="relative flex-1 min-h-[240px] flex items-center justify-center bg-black px-2">
           {videoError && (
             <div className="absolute top-3 inset-x-3 z-20 p-3 rounded-xl bg-red-950/90 border border-red-700 text-xs text-red-100 space-y-2">
@@ -315,7 +314,10 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
             controls
             playsInline
             preload="metadata"
-            onPlay={() => { setIsPlaying(true); setVideoError(''); }}
+            onPlay={() => {
+              setIsPlaying(true);
+              setVideoError('');
+            }}
             onPause={(e) => {
               setIsPlaying(false);
               if (e.currentTarget.currentTime > 2) {
@@ -336,21 +338,24 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
             }}
             onError={(e) => {
               const code = e.currentTarget.error?.code;
-              setVideoError(`Unable to play this video on mobile (Error code: ${code || 'unknown'}).`);
+              setVideoError(
+                `Unable to play this video on mobile (Error code: ${code || 'unknown'}). Note: .mkv / x265 files often require MP4 or VLC on mobile.`
+              );
             }}
             onEnded={() => localStorage.removeItem(progressKey)}
             className="w-full max-h-[75vh] object-contain bg-black rounded-lg"
           />
         </div>
 
-        {/* Mobile Bottom Quick Controls (Speed / Source) */}
         <div className="p-3 bg-zinc-950 border-t border-white/10 flex items-center justify-between gap-2 overflow-x-auto">
           <div className="flex items-center gap-1.5">
             {[0.75, 1, 1.25, 1.5, 2].map((rate) => (
               <button
                 key={rate}
                 onClick={() => handleSpeedChange(rate)}
-                className={`px-2.5 py-1 rounded-full text-xs font-bold ${playbackRate === rate ? 'bg-[#E50914] text-white' : 'bg-white/10 text-zinc-300'}`}
+                className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                  playbackRate === rate ? 'bg-[#E50914] text-white' : 'bg-white/10 text-zinc-300'
+                }`}
               >
                 {rate}x
               </button>
@@ -363,7 +368,9 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
               className="bg-zinc-900 border border-zinc-700 text-xs text-white rounded-lg px-2 py-1"
             >
               {allSources.map((s, i) => (
-                <option key={i} value={i}>{s.label || s.quality}</option>
+                <option key={i} value={i}>
+                  {s.label || s.quality}
+                </option>
               ))}
             </select>
           )}
@@ -372,7 +379,6 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
     );
   }
 
-  // Desktop / Laptop Player
   return (
     <div
       ref={containerRef}
@@ -380,8 +386,11 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
       onTouchStart={handleMouseMove}
       className="fixed inset-0 z-50 bg-black flex flex-col justify-center items-center select-none"
     >
-      {/* Top Bar */}
-      <div className={`absolute top-0 inset-x-0 z-30 flex items-center justify-between p-4 bg-gradient-to-b from-black/90 to-transparent transition-opacity duration-300 ${showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
+      <div
+        className={`absolute top-0 inset-x-0 z-30 flex items-center justify-between p-4 bg-gradient-to-b from-black/90 to-transparent transition-opacity duration-300 ${
+          showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        }`}
+      >
         <div className="flex items-center gap-3">
           <button onClick={onClose} className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white">
             <ChevronLeft className="w-5 h-5" />
@@ -392,32 +401,32 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
             ) : (
               <h2 className="text-white font-semibold">{movie.title}</h2>
             )}
-            <p className="text-xs text-[#E50914]">{activeSource?.quality || 'HD'} • {detectFormat(rawUrl)}</p>
+            <p className="text-xs text-[#E50914]">
+              {activeSource?.quality || 'HD'} • {detectFormat(rawUrl)}
+            </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setIsMobile(true)}
-            className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-semibold"
-            title="Switch to Mobile View"
-          >
-            Mobile View
-          </button>
-          <button onClick={onClose} className="p-2 rounded-full bg-white/10 hover:bg-[#E50914] text-white">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+        <button onClick={onClose} className="p-2 rounded-full bg-white/10 hover:bg-[#E50914] text-white">
+          <X className="w-5 h-5" />
+        </button>
       </div>
 
-      {/* Video Element */}
       <video
         key={finalUrl}
         ref={videoRef}
         src={finalUrl}
         autoPlay
         playsInline
-        onClick={() => { setShowSpeedMenu(false); setShowAudioMenu(false); togglePlay(); }}
-        onPlay={() => { setIsPlaying(true); setIsLoading(false); setVideoError(''); }}
+        onClick={() => {
+          setShowSpeedMenu(false);
+          setShowAudioMenu(false);
+          togglePlay();
+        }}
+        onPlay={() => {
+          setIsPlaying(true);
+          setIsLoading(false);
+          setVideoError('');
+        }}
         onPause={(e) => {
           setIsPlaying(false);
           setShowControls(true);
@@ -456,17 +465,74 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
         <div className="absolute top-20 z-30 max-w-md mx-4 p-4 rounded-xl bg-red-950/90 border border-red-700 text-xs text-red-100 text-center space-y-2">
           <p>{videoError}</p>
           {rawUrl && (
-            <a href={rawUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline font-semibold text-white">
+            <a
+              href={rawUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 underline font-semibold text-white"
+            >
               Open video link directly <ExternalLink className="w-3.5 h-3.5" />
             </a>
           )}
         </div>
       )}
 
-      {/* Center Overlay Controls (-10s, Play/Pause, +10s) */}
-      <div className={`absolute inset-0 z-20 flex items-center justify-center gap-8 sm:gap-16 pointer-events-none transition-opacity duration-300 ${showControls ? 'opacity-100' : 'opacity-0'}`}>
+      {/* Netflix-style Pause Info Overlay */}
+      {!isPlaying && !isLoading && !videoError && currentTime > 0 && (
+        <div
+          onClick={togglePlay}
+          className="absolute inset-0 z-10 bg-gradient-to-r from-black/85 via-black/50 to-transparent flex items-center px-6 sm:px-14 transition-opacity duration-500 cursor-pointer"
+        >
+          <div className="max-w-lg space-y-3 sm:space-y-4 pointer-events-none mb-20">
+            <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.2em] text-zinc-400">
+              You&apos;re watching
+            </p>
+            {movie.logo ? (
+              <img
+                src={movie.logo}
+                alt={movie.title}
+                className="max-h-16 sm:max-h-24 max-w-[220px] sm:max-w-[320px] object-contain drop-shadow-2xl"
+              />
+            ) : (
+              <h2 className="text-3xl sm:text-5xl font-black text-white leading-tight drop-shadow-lg">
+                {movie.title}
+              </h2>
+            )}
+            <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-200">
+              <span className="px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 font-bold border border-amber-400/30">
+                ★ {movie.rating || 8.0}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-white/10">{movie.year}</span>
+              <span className="px-2 py-0.5 rounded bg-white/10">{movie.language}</span>
+              <span className="px-2 py-0.5 rounded bg-white/10">{movie.genre}</span>
+              <span className="px-2 py-0.5 rounded bg-[#E50914] text-white font-semibold">
+                {currentEp ? `S${currentEp.season} E${currentEp.number}` : 'Paused'}
+              </span>
+            </div>
+            {movie.description && (
+              <p className="text-xs sm:text-sm text-zinc-200/90 leading-relaxed line-clamp-3">
+                {movie.description}
+              </p>
+            )}
+            {movie.cast && (
+              <p className="text-[11px] text-zinc-400">
+                <span className="text-zinc-200 font-semibold">Cast:</span> {movie.cast}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div
+        className={`absolute inset-0 z-20 flex items-center justify-center gap-8 sm:gap-16 pointer-events-none transition-opacity duration-300 ${
+          showControls ? 'opacity-100' : 'opacity-0'
+        }`}
+      >
         <button
-          onClick={(e) => { e.stopPropagation(); skipTime(-10); }}
+          onClick={(e) => {
+            e.stopPropagation();
+            skipTime(-10);
+          }}
           className="pointer-events-auto flex flex-col items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-black/55 hover:bg-black/80 text-white backdrop-blur-sm border border-white/20 transition transform hover:scale-110 active:scale-95 shadow-2xl"
           title="Backward 10s"
         >
@@ -475,15 +541,25 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
         </button>
 
         <button
-          onClick={(e) => { e.stopPropagation(); togglePlay(); }}
+          onClick={(e) => {
+            e.stopPropagation();
+            togglePlay();
+          }}
           className="pointer-events-auto flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#E50914]/90 hover:bg-[#E50914] text-white transition transform hover:scale-110 active:scale-95 shadow-2xl"
           title={isPlaying ? 'Pause' : 'Play'}
         >
-          {isPlaying ? <Pause className="w-8 h-8 sm:w-9 sm:h-9 fill-current" /> : <Play className="w-8 h-8 sm:w-9 sm:h-9 fill-current ml-1" />}
+          {isPlaying ? (
+            <Pause className="w-8 h-8 sm:w-9 sm:h-9 fill-current" />
+          ) : (
+            <Play className="w-8 h-8 sm:w-9 sm:h-9 fill-current ml-1" />
+          )}
         </button>
 
         <button
-          onClick={(e) => { e.stopPropagation(); skipTime(10); }}
+          onClick={(e) => {
+            e.stopPropagation();
+            skipTime(10);
+          }}
           className="pointer-events-auto flex flex-col items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-black/55 hover:bg-black/80 text-white backdrop-blur-sm border border-white/20 transition transform hover:scale-110 active:scale-95 shadow-2xl"
           title="Forward 10s"
         >
@@ -492,8 +568,11 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
         </button>
       </div>
 
-      {/* Bottom Progress Bar + Controls */}
-      <div className={`absolute bottom-0 inset-x-0 z-30 px-4 sm:px-6 pb-4 pt-12 bg-gradient-to-t from-black/95 via-black/75 to-transparent transition-opacity duration-300 ${showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
+      <div
+        className={`absolute bottom-0 inset-x-0 z-30 px-4 sm:px-6 pb-4 pt-12 bg-gradient-to-t from-black/95 via-black/75 to-transparent transition-opacity duration-300 ${
+          showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        }`}
+      >
         <div className="flex items-center gap-3 mb-3">
           <span className="text-xs text-zinc-300 font-mono shrink-0">{fmtTime(currentTime)}</span>
           <input
@@ -515,7 +594,11 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
 
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <button onClick={toggleMute} className="p-1.5 rounded-lg text-zinc-200 hover:text-white hover:bg-white/10 transition" title={isMuted ? 'Unmute' : 'Mute'}>
+            <button
+              onClick={toggleMute}
+              className="p-1.5 rounded-lg text-zinc-200 hover:text-white hover:bg-white/10 transition"
+              title={isMuted ? 'Unmute' : 'Mute'}
+            >
               {isMuted || volume === 0 ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
             </button>
             <input
@@ -533,7 +616,10 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
           <div className="flex items-center gap-2 sm:gap-3 relative">
             <div className="relative">
               <button
-                onClick={() => { setShowSpeedMenu((s) => !s); setShowAudioMenu(false); }}
+                onClick={() => {
+                  setShowSpeedMenu((s) => !s);
+                  setShowAudioMenu(false);
+                }}
                 className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition"
                 title="Playback Speed"
               >
@@ -546,7 +632,9 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
                     <button
                       key={rate}
                       onClick={() => handleSpeedChange(rate)}
-                      className={`w-full text-left px-2.5 py-1 rounded-lg text-xs transition ${playbackRate === rate ? 'bg-[#E50914] text-white font-bold' : 'text-zinc-200 hover:bg-zinc-800'}`}
+                      className={`w-full text-left px-2.5 py-1 rounded-lg text-xs transition ${
+                        playbackRate === rate ? 'bg-[#E50914] text-white font-bold' : 'text-zinc-200 hover:bg-zinc-800'
+                      }`}
                     >
                       {rate}x
                     </button>
@@ -557,13 +645,18 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
 
             <div className="relative">
               <button
-                onClick={() => { setShowAudioMenu((a) => !a); setShowSpeedMenu(false); }}
+                onClick={() => {
+                  setShowAudioMenu((a) => !a);
+                  setShowSpeedMenu(false);
+                }}
                 className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition"
                 title="Audio / Language"
               >
                 <Globe className="w-4 h-4" />
                 <span className="hidden sm:inline">
-                  {audioTracks.length > 0 ? audioTracks[activeAudioIdx]?.label : (activeSource?.label || movie.language || 'Audio')}
+                  {audioTracks.length > 0
+                    ? audioTracks[activeAudioIdx]?.label
+                    : activeSource?.label || movie.language || 'Audio'}
                 </span>
               </button>
               {showAudioMenu && (
@@ -575,7 +668,9 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
                         <button
                           key={t.id}
                           onClick={() => handleSelectAudioTrack(t.id)}
-                          className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between ${activeAudioIdx === t.id ? 'bg-[#E50914] text-white font-bold' : 'text-zinc-200 hover:bg-zinc-800'}`}
+                          className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between ${
+                            activeAudioIdx === t.id ? 'bg-[#E50914] text-white font-bold' : 'text-zinc-200 hover:bg-zinc-800'
+                          }`}
                         >
                           <span className="truncate">{t.label}</span>
                           {activeAudioIdx === t.id && <Check className="w-3.5 h-3.5 shrink-0" />}
@@ -585,12 +680,19 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
                   )}
                   {allSources.length > 1 && (
                     <>
-                      <p className="text-[10px] text-zinc-400 px-2 pt-1 pb-1 font-semibold uppercase">Language / Source</p>
+                      <p className="text-[10px] text-zinc-400 px-2 pt-1 pb-1 font-semibold uppercase">
+                        Language / Source
+                      </p>
                       {allSources.map((src, i) => (
                         <button
                           key={i}
-                          onClick={() => { setActiveSourceIdx(i); setShowAudioMenu(false); }}
-                          className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between ${activeSourceIdx === i ? 'bg-[#E50914] text-white font-bold' : 'text-zinc-200 hover:bg-zinc-800'}`}
+                          onClick={() => {
+                            setActiveSourceIdx(i);
+                            setShowAudioMenu(false);
+                          }}
+                          className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between ${
+                            activeSourceIdx === i ? 'bg-[#E50914] text-white font-bold' : 'text-zinc-200 hover:bg-zinc-800'
+                          }`}
                         >
                           <span className="truncate">{src.label || `Source ${i + 1}`}</span>
                           <span className="text-[10px] opacity-80">{src.quality}</span>
@@ -605,7 +707,11 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
               )}
             </div>
 
-            <button onClick={toggleFullscreen} className="p-1.5 rounded-lg text-zinc-200 hover:text-white hover:bg-white/10 transition shrink-0" title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}>
+            <button
+              onClick={toggleFullscreen}
+              className="p-1.5 rounded-lg text-zinc-200 hover:text-white hover:bg-white/10 transition shrink-0"
+              title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+            >
               {isFullscreen ? <Minimize className="w-5 h-5" /> : <Maximize className="w-5 h-5" />}
             </button>
           </div>
@@ -615,9 +721,6 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   );
 };
 
-/**
- * Movie Details Modal (Netflix Style)
- */
 const MovieDetailsModal = ({ movie, onClose, onPlay }) => {
   return (
     <div
@@ -635,7 +738,6 @@ const MovieDetailsModal = ({ movie, onClose, onPlay }) => {
           <X className="w-5 h-5" />
         </button>
 
-        {/* Backdrop */}
         <div className="relative h-56 sm:h-80">
           <img src={movie.backdrop || movie.poster} alt={movie.title} className="w-full h-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-t from-[#181818] via-[#181818]/40 to-transparent" />
@@ -649,14 +751,25 @@ const MovieDetailsModal = ({ movie, onClose, onPlay }) => {
                 <span className="px-2 py-0.5 rounded bg-[#E50914] text-white font-semibold">{movie.type}</span>
               </div>
               {movie.logo ? (
-                <img src={movie.logo} alt={movie.title} className="max-h-20 sm:max-h-24 max-w-[260px] object-contain drop-shadow-2xl" />
+                <img
+                  src={movie.logo}
+                  alt={movie.title}
+                  className="max-h-20 sm:max-h-24 max-w-[260px] object-contain drop-shadow-2xl"
+                />
               ) : (
                 <h2 className="text-2xl sm:text-4xl font-black text-white">{movie.title}</h2>
               )}
             </div>
             {(movie.sources?.length > 0 || movie.seasons?.[0]?.episodes?.[0]) && (
               <button
-                onClick={() => onPlay(movie, movie.seasons?.[0]?.episodes?.[0] ? { ...movie.seasons[0].episodes[0], season: movie.seasons[0].number } : null)}
+                onClick={() =>
+                  onPlay(
+                    movie,
+                    movie.seasons?.[0]?.episodes?.[0]
+                      ? { ...movie.seasons[0].episodes[0], season: movie.seasons[0].number }
+                      : null
+                  )
+                }
                 className="inline-flex items-center justify-center gap-2 px-7 py-2.5 rounded bg-white hover:bg-white/85 text-black font-bold transition shadow-lg"
               >
                 <Play className="w-5 h-5 fill-current" /> Play
@@ -689,8 +802,12 @@ const MovieDetailsModal = ({ movie, onClose, onPlay }) => {
                         className="flex items-center justify-between p-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-left transition"
                       >
                         <div>
-                          <p className="text-sm text-white font-medium">E{ep.number}. {ep.title}</p>
-                          <p className="text-xs text-zinc-400">{ep.quality || 'HD'} • {detectFormat(ep.url)}</p>
+                          <p className="text-sm text-white font-medium">
+                            E{ep.number}. {ep.title}
+                          </p>
+                          <p className="text-xs text-zinc-400">
+                            {ep.quality || 'HD'} • {detectFormat(ep.url)}
+                          </p>
                         </div>
                         <Play className="w-4 h-4 text-white fill-current shrink-0" />
                       </button>
@@ -706,9 +823,6 @@ const MovieDetailsModal = ({ movie, onClose, onPlay }) => {
   );
 };
 
-/**
- * Horizontal Movie Row (7Movies Style Carousel with 01, 02... cards & Top 10 ranks)
- */
 const MovieRow = ({ title, movies, onSelect, iconType, ranked = false }) => {
   if (!movies.length) return null;
   const renderIcon = () => {
@@ -730,7 +844,9 @@ const MovieRow = ({ title, movies, onSelect, iconType, ranked = false }) => {
             <button
               key={m.id}
               onClick={() => onSelect(m)}
-              className={`group relative shrink-0 text-left focus:outline-none ${ranked ? 'flex items-end w-52 sm:w-64' : 'w-44 sm:w-56 md:w-60'}`}
+              className={`group relative shrink-0 text-left focus:outline-none ${
+                ranked ? 'flex items-end w-52 sm:w-64' : 'w-44 sm:w-56 md:w-60'
+              }`}
             >
               {ranked && (
                 <span
@@ -778,9 +894,6 @@ const MovieRow = ({ title, movies, onSelect, iconType, ranked = false }) => {
   );
 };
 
-/**
- * Main App Component
- */
 export default function App() {
   const [movies, setMovies] = useState(() => {
     try {
@@ -798,25 +911,20 @@ export default function App() {
     }
   });
   const [proxyUrl, setProxyUrl] = useState(() => localStorage.getItem('cineplay_proxy') || '');
-  const [view, setView] = useState('home'); // home | admin
+  const [view, setView] = useState('home');
   const [adminUnlocked, setAdminUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
   const [copiedMsg, setCopiedMsg] = useState('');
   const [selectedMovie, setSelectedMovie] = useState(null);
   const [playingData, setPlayingData] = useState(null);
-  const [siteView, setSiteView] = useState(() =>
-    typeof window !== 'undefined' && window.innerWidth < 768 ? 'mobile' : 'desktop'
-  );
 
-  // Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [filterLang, setFilterLang] = useState('All');
   const [filterGenre, setFilterGenre] = useState('All');
   const [filterYear, setFilterYear] = useState('All');
   const [sortBy, setSortBy] = useState('latest');
 
-  // Admin form
   const emptyForm = {
     id: '',
     title: '',
@@ -861,7 +969,9 @@ export default function App() {
     let list = [...activeMovies];
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      list = list.filter((m) => m.title.toLowerCase().includes(q) || (m.cast || '').toLowerCase().includes(q));
+      list = list.filter(
+        (m) => m.title.toLowerCase().includes(q) || (m.cast || '').toLowerCase().includes(q)
+      );
     }
     if (filterLang !== 'All') list = list.filter((m) => m.language === filterLang);
     if (filterGenre !== 'All') list = list.filter((m) => m.genre === filterGenre);
@@ -871,7 +981,8 @@ export default function App() {
     return list;
   }, [activeMovies, searchQuery, filterLang, filterGenre, filterYear, sortBy]);
 
-  const isFiltering = searchQuery.trim() || filterLang !== 'All' || filterGenre !== 'All' || filterYear !== 'All';
+  const isFiltering =
+    searchQuery.trim() || filterLang !== 'All' || filterGenre !== 'All' || filterYear !== 'All';
 
   const handleSaveMovie = (e) => {
     e.preventDefault();
@@ -925,39 +1036,71 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#0a0a0c] text-zinc-100 font-sans">
-      <div className={siteView === 'mobile' ? 'max-w-[430px] mx-auto min-h-screen bg-[#0a0a0c] border-x border-white/10 shadow-2xl overflow-x-hidden' : 'w-full'}>
-      {/* 7Movies Floating Glass Navbar */}
       <header className="sticky top-0 z-30 bg-[#0a0a0c]/80 backdrop-blur-xl border-b border-white/5">
         <div className="max-w-[1600px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-6 sm:gap-10">
-            <button onClick={() => { setView('home'); setSearchQuery(''); setFilterLang('All'); setFilterGenre('All'); setFilterYear('All'); }} className="flex items-center gap-1.5">
-              <span className="w-7 h-7 rounded-lg bg-[#E50914] flex items-center justify-center text-white font-black text-sm">C</span>
-              <span className="text-lg sm:text-xl font-black tracking-tight text-white">
-                CinePlay
+            <button
+              onClick={() => {
+                setView('home');
+                setSearchQuery('');
+                setFilterLang('All');
+                setFilterGenre('All');
+                setFilterYear('All');
+              }}
+              className="flex items-center gap-1.5"
+            >
+              <span className="w-7 h-7 rounded-lg bg-[#E50914] flex items-center justify-center text-white font-black text-sm">
+                C
               </span>
+              <span className="text-lg sm:text-xl font-black tracking-tight text-white">CinePlay</span>
             </button>
-            <nav className={`${siteView === 'mobile' ? 'hidden' : 'hidden md:flex'} items-center gap-1 text-sm font-medium bg-white/5 rounded-full p-1 border border-white/5`}>
+            <nav className="hidden md:flex items-center gap-1 text-sm font-medium bg-white/5 rounded-full p-1 border border-white/5">
               <button
-                onClick={() => { setView('home'); setSearchQuery(''); setFilterLang('All'); setFilterGenre('All'); setFilterYear('All'); }}
-                className={`px-3.5 py-1 rounded-full transition ${view === 'home' && filterLang === 'All' ? 'bg-white text-black font-semibold' : 'text-zinc-300 hover:text-white'}`}
+                onClick={() => {
+                  setView('home');
+                  setSearchQuery('');
+                  setFilterLang('All');
+                  setFilterGenre('All');
+                  setFilterYear('All');
+                }}
+                className={`px-3.5 py-1 rounded-full transition ${
+                  view === 'home' && filterLang === 'All'
+                    ? 'bg-white text-black font-semibold'
+                    : 'text-zinc-300 hover:text-white'
+                }`}
               >
                 Home
               </button>
               <button
-                onClick={() => { setView('home'); setFilterLang('Telugu'); }}
-                className={`px-3.5 py-1 rounded-full transition ${filterLang === 'Telugu' ? 'bg-white text-black font-semibold' : 'text-zinc-300 hover:text-white'}`}
+                onClick={() => {
+                  setView('home');
+                  setFilterLang('Telugu');
+                }}
+                className={`px-3.5 py-1 rounded-full transition ${
+                  filterLang === 'Telugu' ? 'bg-white text-black font-semibold' : 'text-zinc-300 hover:text-white'
+                }`}
               >
                 Movies
               </button>
               <button
-                onClick={() => { setView('home'); setFilterLang('Hindi'); }}
-                className={`px-3.5 py-1 rounded-full transition ${filterLang === 'Hindi' ? 'bg-white text-black font-semibold' : 'text-zinc-300 hover:text-white'}`}
+                onClick={() => {
+                  setView('home');
+                  setFilterLang('Hindi');
+                }}
+                className={`px-3.5 py-1 rounded-full transition ${
+                  filterLang === 'Hindi' ? 'bg-white text-black font-semibold' : 'text-zinc-300 hover:text-white'
+                }`}
               >
                 TV
               </button>
               <button
-                onClick={() => { setView('home'); setFilterLang('English'); }}
-                className={`px-3.5 py-1 rounded-full transition ${filterLang === 'English' ? 'bg-white text-black font-semibold' : 'text-zinc-300 hover:text-white'}`}
+                onClick={() => {
+                  setView('home');
+                  setFilterLang('English');
+                }}
+                className={`px-3.5 py-1 rounded-full transition ${
+                  filterLang === 'English' ? 'bg-white text-black font-semibold' : 'text-zinc-300 hover:text-white'
+                }`}
               >
                 Discover
               </button>
@@ -965,26 +1108,24 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            <button
-              onClick={() => setSiteView((v) => (v === 'mobile' ? 'desktop' : 'mobile'))}
-              className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition"
-              title={siteView === 'mobile' ? 'Switch to Laptop View' : 'Switch to Mobile View'}
-            >
-              {siteView === 'mobile' ? '💻 Laptop' : '📱 Mobile'}
-            </button>
-            <div className={`${siteView === 'mobile' ? 'hidden' : 'relative hidden sm:block w-52 lg:w-64'}`}>
+            <div className="relative hidden sm:block w-52 lg:w-64">
               <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => { setSearchQuery(e.target.value); setView('home'); }}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setView('home');
+                }}
                 placeholder="Search movies & shows..."
                 className="w-full pl-9 pr-4 py-1.5 rounded-full bg-white/5 border border-white/10 focus:border-white/40 text-sm text-white placeholder-zinc-400 outline-none transition"
               />
             </div>
             <button
               onClick={() => setView('admin')}
-              className={`px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition ${view === 'admin' ? 'bg-[#E50914] text-white' : 'bg-white/10 hover:bg-white/20 text-white'}`}
+              className={`px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition ${
+                view === 'admin' ? 'bg-[#E50914] text-white' : 'bg-white/10 hover:bg-white/20 text-white'
+              }`}
             >
               <Shield className="w-4 h-4" /> Admin
             </button>
@@ -992,10 +1133,8 @@ export default function App() {
         </div>
       </header>
 
-      {/* HOME VIEW */}
       {view === 'home' && (
         <main className="pb-20">
-          {/* 7Movies Hero Billboard */}
           {!isFiltering && featuredMovie && (
             <section className="relative h-[68vh] sm:h-[82vh] w-full overflow-hidden -mt-16">
               <img
@@ -1025,17 +1164,32 @@ export default function App() {
                   <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 font-bold border border-amber-400/30">
                     ★ {featuredMovie.rating || 8.0}
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-100">{featuredMovie.year}</span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-100">{featuredMovie.type === 'Web Series' ? 'Show' : 'Movie'}</span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-100">{featuredMovie.language}</span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-100">{featuredMovie.genre}</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-100">
+                    {featuredMovie.year}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-100">
+                    {featuredMovie.type === 'Web Series' ? 'Show' : 'Movie'}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-100">
+                    {featuredMovie.language}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-zinc-100">
+                    {featuredMovie.genre}
+                  </span>
                 </div>
                 <p className="text-zinc-200 text-sm sm:text-base line-clamp-3 drop-shadow">
                   {featuredMovie.description}
                 </p>
                 <div className="flex flex-wrap gap-3 pt-2">
                   <button
-                    onClick={() => setPlayingData({ movie: featuredMovie, episode: featuredMovie.seasons?.[0]?.episodes?.[0] ? { ...featuredMovie.seasons[0].episodes[0], season: featuredMovie.seasons[0].number } : null })}
+                    onClick={() =>
+                      setPlayingData({
+                        movie: featuredMovie,
+                        episode: featuredMovie.seasons?.[0]?.episodes?.[0]
+                          ? { ...featuredMovie.seasons[0].episodes[0], season: featuredMovie.seasons[0].number }
+                          : null
+                      })
+                    }
                     className="px-7 py-2.5 sm:py-3 rounded-full bg-white hover:bg-zinc-200 text-black font-bold text-sm sm:text-base flex items-center gap-2 transition shadow-lg"
                   >
                     <Play className="w-5 h-5 fill-current" /> Play
@@ -1051,8 +1205,11 @@ export default function App() {
             </section>
           )}
 
-          {/* Filters Bar & Rows */}
-          <div className={`max-w-[1600px] mx-auto px-4 sm:px-8 space-y-10 relative z-10 ${!isFiltering ? '-mt-10 sm:-mt-14' : 'mt-6'}`}>
+          <div
+            className={`max-w-[1600px] mx-auto px-4 sm:px-8 space-y-10 relative z-10 ${
+              !isFiltering ? '-mt-10 sm:-mt-14' : 'mt-6'
+            }`}
+          >
             <div className="flex flex-wrap items-center gap-2 sm:gap-3 bg-white/[0.04] backdrop-blur-xl border border-white/10 p-3 rounded-2xl">
               <div className="sm:hidden w-full relative mb-1">
                 <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1064,24 +1221,57 @@ export default function App() {
                   className="w-full pl-9 pr-3 py-1.5 rounded-full bg-zinc-900 border border-zinc-800 text-sm text-white outline-none"
                 />
               </div>
-              <select value={filterLang} onChange={(e) => setFilterLang(e.target.value)} className="bg-black/70 border border-white/10 rounded-full px-3.5 py-1.5 text-xs sm:text-sm text-zinc-200">
+              <select
+                value={filterLang}
+                onChange={(e) => setFilterLang(e.target.value)}
+                className="bg-black/70 border border-white/10 rounded-full px-3.5 py-1.5 text-xs sm:text-sm text-zinc-200"
+              >
                 <option value="All">All Languages</option>
-                {LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
+                {LANGUAGES.map((l) => (
+                  <option key={l} value={l}>
+                    {l}
+                  </option>
+                ))}
               </select>
-              <select value={filterGenre} onChange={(e) => setFilterGenre(e.target.value)} className="bg-black/70 border border-white/10 rounded-full px-3.5 py-1.5 text-xs sm:text-sm text-zinc-200">
+              <select
+                value={filterGenre}
+                onChange={(e) => setFilterGenre(e.target.value)}
+                className="bg-black/70 border border-white/10 rounded-full px-3.5 py-1.5 text-xs sm:text-sm text-zinc-200"
+              >
                 <option value="All">All Genres</option>
-                {GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
+                {GENRES.map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))}
               </select>
-              <select value={filterYear} onChange={(e) => setFilterYear(e.target.value)} className="bg-black/70 border border-white/10 rounded-full px-3.5 py-1.5 text-xs sm:text-sm text-zinc-200">
-                {years.map((y) => <option key={y} value={y}>{y === 'All' ? 'All Years' : y}</option>)}
+              <select
+                value={filterYear}
+                onChange={(e) => setFilterYear(e.target.value)}
+                className="bg-black/70 border border-white/10 rounded-full px-3.5 py-1.5 text-xs sm:text-sm text-zinc-200"
+              >
+                {years.map((y) => (
+                  <option key={y} value={y}>
+                    {y === 'All' ? 'All Years' : y}
+                  </option>
+                ))}
               </select>
-              <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="bg-black/70 border border-white/10 rounded-full px-3.5 py-1.5 text-xs sm:text-sm text-zinc-200">
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="bg-black/70 border border-white/10 rounded-full px-3.5 py-1.5 text-xs sm:text-sm text-zinc-200"
+              >
                 <option value="latest">Latest First</option>
                 <option value="rating">Top Rated</option>
               </select>
               {isFiltering && (
                 <button
-                  onClick={() => { setSearchQuery(''); setFilterLang('All'); setFilterGenre('All'); setFilterYear('All'); }}
+                  onClick={() => {
+                    setSearchQuery('');
+                    setFilterLang('All');
+                    setFilterGenre('All');
+                    setFilterYear('All');
+                  }}
                   className="ml-auto text-xs text-[#E50914] font-semibold hover:underline px-2"
                 >
                   Clear Filters
@@ -1096,7 +1286,11 @@ export default function App() {
                   {filteredMovies.map((m, idx) => (
                     <button key={m.id} onClick={() => setSelectedMovie(m)} className="text-left group space-y-2">
                       <div className="relative aspect-video rounded-xl overflow-hidden bg-zinc-900 border border-white/5 group-hover:border-white/25 group-hover:scale-[1.03] transition duration-300 shadow-lg">
-                        <img src={m.backdrop || m.poster} alt={m.title} className="w-full h-full object-cover" />
+                        <img
+                          src={m.backdrop || m.poster}
+                          alt={m.title}
+                          className="w-full h-full object-cover"
+                        />
                         <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/75 text-[10px] font-bold text-zinc-200 font-mono">
                           {String(idx + 1).padStart(2, '0')}
                         </div>
@@ -1104,7 +1298,8 @@ export default function App() {
                       <div className="px-0.5">
                         <p className="text-white text-sm font-semibold truncate">{m.title}</p>
                         <p className="text-[11px] text-zinc-400">
-                          <span className="text-amber-400 font-semibold">★ {m.rating || 8.0}</span> · {m.year} · {m.type === 'Web Series' ? 'Show' : 'Movie'}
+                          <span className="text-amber-400 font-semibold">★ {m.rating || 8.0}</span> · {m.year} ·{' '}
+                          {m.type === 'Web Series' ? 'Show' : 'Movie'}
                         </p>
                       </div>
                     </button>
@@ -1113,12 +1308,37 @@ export default function App() {
               </div>
             ) : (
               <>
-                <MovieRow title="Top 10 today" movies={[...activeMovies].sort((a, b) => b.rating - a.rating).slice(0, 10)} onSelect={setSelectedMovie} ranked />
-                <MovieRow title="Trending now" iconType="trending" movies={activeMovies.filter((m) => m.trending)} onSelect={setSelectedMovie} />
-                <MovieRow title="New releases" iconType="calendar" movies={[...activeMovies].sort((a, b) => b.year - a.year)} onSelect={setSelectedMovie} />
-                <MovieRow title="New seasons & shows" iconType="tv" movies={activeMovies.filter((m) => m.type === 'Web Series')} onSelect={setSelectedMovie} />
+                <MovieRow
+                  title="Top 10 today"
+                  movies={[...activeMovies].sort((a, b) => b.rating - a.rating).slice(0, 10)}
+                  onSelect={setSelectedMovie}
+                  ranked
+                />
+                <MovieRow
+                  title="Trending now"
+                  iconType="trending"
+                  movies={activeMovies.filter((m) => m.trending)}
+                  onSelect={setSelectedMovie}
+                />
+                <MovieRow
+                  title="New releases"
+                  iconType="calendar"
+                  movies={[...activeMovies].sort((a, b) => b.year - a.year)}
+                  onSelect={setSelectedMovie}
+                />
+                <MovieRow
+                  title="New seasons & shows"
+                  iconType="tv"
+                  movies={activeMovies.filter((m) => m.type === 'Web Series')}
+                  onSelect={setSelectedMovie}
+                />
                 {LANGUAGES.map((lang) => (
-                  <MovieRow key={lang} title={`${lang} Movies`} movies={activeMovies.filter((m) => m.language === lang && m.type === 'Movie')} onSelect={setSelectedMovie} />
+                  <MovieRow
+                    key={lang}
+                    title={`${lang} Movies`}
+                    movies={activeMovies.filter((m) => m.language === lang && m.type === 'Movie')}
+                    onSelect={setSelectedMovie}
+                  />
                 ))}
               </>
             )}
@@ -1126,11 +1346,13 @@ export default function App() {
         </main>
       )}
 
-      {/* ADMIN VIEW */}
       {view === 'admin' && (
         <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
           {!adminUnlocked ? (
-            <form onSubmit={handleUnlockAdmin} className="max-w-sm mx-auto mt-16 bg-zinc-950 border border-zinc-800 rounded-2xl p-6 text-center space-y-4">
+            <form
+              onSubmit={handleUnlockAdmin}
+              className="max-w-sm mx-auto mt-16 bg-zinc-950 border border-zinc-800 rounded-2xl p-6 text-center space-y-4"
+            >
               <Shield className="w-10 h-10 text-amber-400 mx-auto" />
               <h2 className="text-xl font-bold text-white">Admin Dashboard</h2>
               <p className="text-xs text-zinc-400">Enter PIN to manage movies & streams</p>
@@ -1142,7 +1364,10 @@ export default function App() {
                 className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-center text-white tracking-widest outline-none focus:border-amber-500"
               />
               {pinError && <p className="text-xs text-red-400">{pinError}</p>}
-              <button type="submit" className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold">
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold"
+              >
                 Unlock Admin
               </button>
             </form>
@@ -1151,7 +1376,9 @@ export default function App() {
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h1 className="text-2xl font-bold text-white">Admin Dashboard</h1>
-                  <p className="text-xs text-zinc-400">Add direct MP4, HLS (.m3u8), MPEG-DASH (.mpd) or direct download URLs.</p>
+                  <p className="text-xs text-zinc-400">
+                    Add direct MP4, HLS (.m3u8), MPEG-DASH (.mpd) or direct download URLs.
+                  </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -1175,7 +1402,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Optional Streaming Proxy URL */}
               <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-2">
                 <label className="text-xs font-semibold text-[#E50914] flex items-center gap-1.5">
                   <LinkIcon className="w-3.5 h-3.5" /> Optional Cloudflare Worker Streaming Proxy URL
@@ -1187,12 +1413,18 @@ export default function App() {
                   placeholder="https://your-worker.your-subdomain.workers.dev"
                   className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white outline-none focus:border-[#E50914]"
                 />
-                <p className="text-[11px] text-zinc-500">Leave blank to play direct URLs normally, or paste your deployed worker URL to wrap all streams automatically.</p>
+                <p className="text-[11px] text-zinc-500">
+                  Leave blank to play direct URLs normally, or paste your deployed worker URL to wrap all streams automatically.
+                </p>
               </div>
 
-              {/* Add / Edit Movie Form */}
-              <form onSubmit={handleSaveMovie} className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 sm:p-6 space-y-4">
-                <h2 className="text-lg font-bold text-white">{editingId ? 'Edit Movie' : 'Add New Movie / Series'}</h2>
+              <form
+                onSubmit={handleSaveMovie}
+                className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 sm:p-6 space-y-4"
+              >
+                <h2 className="text-lg font-bold text-white">
+                  {editingId ? 'Edit Movie' : 'Add New Movie / Series'}
+                </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   <input
                     required
@@ -1214,14 +1446,22 @@ export default function App() {
                     onChange={(e) => setForm({ ...form, language: e.target.value })}
                     className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white"
                   >
-                    {LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
+                    {LANGUAGES.map((l) => (
+                      <option key={l} value={l}>
+                        {l}
+                      </option>
+                    ))}
                   </select>
                   <select
                     value={form.genre}
                     onChange={(e) => setForm({ ...form, genre: e.target.value })}
                     className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white"
                   >
-                    {GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
+                    {GENRES.map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
                   </select>
                   <input
                     type="number"
@@ -1265,13 +1505,19 @@ export default function App() {
                   className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white"
                 />
 
-                {/* Video Sources */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-zinc-300">Video Sources (MP4 / M3U8 / MPD / Direct Download)</label>
+                    <label className="text-xs font-semibold text-zinc-300">
+                      Video Sources (MP4 / M3U8 / MPD / Direct Download)
+                    </label>
                     <button
                       type="button"
-                      onClick={() => setForm({ ...form, sources: [...form.sources, { label: 'Mirror', quality: '720p', url: '' }] })}
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          sources: [...form.sources, { label: 'Mirror', quality: '720p', url: '' }]
+                        })
+                      }
                       className="text-xs text-[#E50914] hover:underline flex items-center gap-1 font-semibold"
                     >
                       <Plus className="w-3.5 h-3.5" /> Add Source
@@ -1288,7 +1534,11 @@ export default function App() {
                         }}
                         className="px-2 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white"
                       >
-                        {QUALITIES.map((q) => <option key={q} value={q}>{q}</option>)}
+                        {QUALITIES.map((q) => (
+                          <option key={q} value={q}>
+                            {q}
+                          </option>
+                        ))}
                       </select>
                       <input
                         placeholder="https://example.com/movie.mp4 or .m3u8"
@@ -1303,7 +1553,9 @@ export default function App() {
                       {form.sources.length > 1 && (
                         <button
                           type="button"
-                          onClick={() => setForm({ ...form, sources: form.sources.filter((_, idx) => idx !== i) })}
+                          onClick={() =>
+                            setForm({ ...form, sources: form.sources.filter((_, idx) => idx !== i) })
+                          }
                           className="p-2 rounded-lg bg-zinc-900 text-red-400 hover:bg-red-950"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -1320,7 +1572,8 @@ export default function App() {
                       checked={form.featured}
                       onChange={(e) => setForm({ ...form, featured: e.target.checked })}
                       className="accent-[#E50914]"
-                    /> Featured
+                    />{' '}
+                    Featured
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
@@ -1328,7 +1581,8 @@ export default function App() {
                       checked={form.trending}
                       onChange={(e) => setForm({ ...form, trending: e.target.checked })}
                       className="accent-[#E50914]"
-                    /> Trending
+                    />{' '}
+                    Trending
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
@@ -1336,7 +1590,8 @@ export default function App() {
                       checked={form.enabled}
                       onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
                       className="accent-[#E50914]"
-                    /> Enabled
+                    />{' '}
+                    Enabled
                   </label>
                 </div>
 
@@ -1350,7 +1605,10 @@ export default function App() {
                   {editingId && (
                     <button
                       type="button"
-                      onClick={() => { setForm(emptyForm); setEditingId(null); }}
+                      onClick={() => {
+                        setForm(emptyForm);
+                        setEditingId(null);
+                      }}
                       className="px-4 py-2.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white text-sm"
                     >
                       Cancel
@@ -1359,7 +1617,6 @@ export default function App() {
                 </div>
               </form>
 
-              {/* Library List */}
               <div className="bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden">
                 <div className="p-4 border-b border-zinc-800 flex items-center justify-between">
                   <h3 className="font-bold text-white">Library ({movies.length})</h3>
@@ -1375,12 +1632,18 @@ export default function App() {
                         />
                         <div className="min-w-0">
                           <p className="text-sm font-semibold text-white truncate">{m.title}</p>
-                          <p className="text-xs text-zinc-400">{m.year} • {m.language} • {m.genre} • {m.rating} ★</p>
+                          <p className="text-xs text-zinc-400">
+                            {m.year} • {m.language} • {m.genre} • {m.rating} ★
+                          </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <button
-                          onClick={() => { setForm(m); setEditingId(m.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                          onClick={() => {
+                            setForm(m);
+                            setEditingId(m.id);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
                           className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
                           title="Edit"
                         >
@@ -1403,7 +1666,6 @@ export default function App() {
         </main>
       )}
 
-      {/* Modals */}
       {selectedMovie && (
         <MovieDetailsModal
           movie={selectedMovie}
@@ -1422,7 +1684,6 @@ export default function App() {
           onClose={() => setPlayingData(null)}
         />
       )}
-      </div>
     </div>
   );
 }
