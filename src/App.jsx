@@ -938,8 +938,7 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <div className="relative">
-              <button
+            <button
               onClick={toggleFullscreen}
               className="p-1.5 rounded-lg text-zinc-200 hover:text-white hover:bg-white/10 transition shrink-0"
               title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
