@@ -172,6 +172,88 @@ const fbListProgress = async (uid, idToken) => {
   });
 };
 
+const getMoviesCollectionUrl = () =>
+  `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId
+  )}/databases/(default)/documents/artifacts/${encodeURIComponent(appId)}/public/data/movies`;
+
+const fbListMoviesCatalog = async (idToken) => {
+  const res = await fetch(getMoviesCollectionUrl(), {
+    headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  const docs = data.documents || [];
+  if (!docs.length) return [];
+  return docs.map((d) => {
+    const f = d.fields || {};
+    let parsed = null;
+    if (f.payloadJson?.stringValue) {
+      try {
+        parsed = JSON.parse(f.payloadJson.stringValue);
+      } catch {}
+    }
+    const id = parsed?.id || d.name.split('/').pop();
+    return {
+      ...parsed,
+      id,
+      title: safeText(f.title?.stringValue) || parsed?.title || '',
+      type: safeText(f.type?.stringValue) || parsed?.type || 'Movie',
+      year: Number(f.year?.integerValue ?? f.year?.doubleValue ?? parsed?.year ?? 2025),
+      language: safeText(f.language?.stringValue) || parsed?.language || 'Telugu',
+      genre: safeText(f.genre?.stringValue) || parsed?.genre || 'Action',
+      rating: Number(f.rating?.doubleValue ?? f.rating?.integerValue ?? parsed?.rating ?? 8.0),
+      featured: Boolean(f.featured?.booleanValue ?? parsed?.featured ?? false),
+      trending: Boolean(f.trending?.booleanValue ?? parsed?.trending ?? false),
+      upcoming: Boolean(f.upcoming?.booleanValue ?? parsed?.upcoming ?? false),
+      isRentOnly: Boolean(f.isRentOnly?.booleanValue ?? parsed?.isRentOnly ?? false),
+      rentPrice: Number(f.rentPrice?.integerValue ?? f.rentPrice?.doubleValue ?? parsed?.rentPrice ?? 49),
+      rentHours: Number(f.rentHours?.integerValue ?? f.rentHours?.doubleValue ?? parsed?.rentHours ?? 48),
+      enabled: f.enabled?.booleanValue ?? parsed?.enabled ?? true,
+      updatedAt: Number(f.updatedAt?.integerValue ?? f.updatedAt?.doubleValue ?? parsed?.updatedAt ?? 0)
+    };
+  });
+};
+
+const fbSaveMovieCatalogDoc = async (movie, idToken) => {
+  const payload = {
+    ...movie,
+    updatedAt: Date.now()
+  };
+  await fbSetFirestoreDoc(
+    `artifacts/${appId}/public/data/movies/${encodeURIComponent(movie.id)}`,
+    {
+      id: payload.id,
+      title: payload.title,
+      type: payload.type || 'Movie',
+      year: Number(payload.year) || 2025,
+      language: payload.language || 'Telugu',
+      genre: payload.genre || 'Action',
+      rating: Number(payload.rating) || 8.0,
+      featured: Boolean(payload.featured),
+      trending: Boolean(payload.trending),
+      upcoming: Boolean(payload.upcoming),
+      isRentOnly: Boolean(payload.isRentOnly),
+      rentPrice: Number(payload.rentPrice) || 49,
+      rentHours: Number(payload.rentHours) || 48,
+      enabled: payload.enabled !== false,
+      payloadJson: JSON.stringify(payload),
+      updatedAt: payload.updatedAt
+    },
+    idToken
+  );
+};
+
+const fbDeleteMovieCatalogDoc = async (movieId, idToken) => {
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId
+  )}/databases/(default)/documents/artifacts/${encodeURIComponent(appId)}/public/data/movies/${encodeURIComponent(movieId)}`;
+  await fetch(url, {
+    method: 'DELETE',
+    headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
+  }).catch(() => {});
+};
+
 const safeText = (v) => {
   if (v === null || v === undefined) return '';
   if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return String(v);
@@ -638,68 +720,73 @@ const AuthModal = ({ initialMode = 'login', onClose, onAuthSuccess }) => {
 
 const SAMPLE_MOVIES = [
   {
-    "id": "m_1797597565746",
-    "title": "ENE Repeat",
-    "type": "Movie",
-    "description": "The gang from Ee Nagaraniki Emaindi is back with Part 2, bringing the same chaos, friendships, and unfiltered love for life, but this time with plenty of unfinished business. As old bonds are tested and new adventures unfold, another unforgettable ride filled with fun, madness, and heartfelt moments begins.",
-    "poster": "https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/E8vDc_W8CLv7-yMQu8KMEC7Rrr8/AAAABVLClWjGL_54TjF-pngc4fCk0wULXNuly9P-7vd-lVkgVt0llyYoNp2twiwG3OUWrepYe0REkIBDxPPfx43NTAJocg5yvVqSis-a.webp?r=7ee",
-    "backdrop": "https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/E8vDc_W8CLv7-yMQu8KMEC7Rrr8/AAAABVLClWjGL_54TjF-pngc4fCk0wULXNuly9P-7vd-lVkgVt0llyYoNp2twiwG3OUWrepYe0REkIBDxPPfx43NTAJocg5yvVqSis-a.webp?r=7ee",
-    "logo": "https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/PDoBjt9dqX4c-jt8BV7fTSHOMzA/AAAABeMLfELNuvo3w8CGr0Q3okgo9hRELxjel1oreEEEiAB-ruo-cMgeLPr_qST_aN_nO4IhkNPo5sA-Us9XgWjwtsQ_9_lcfDpwU5WD231vptg.webp?r=49b",
-    "trailerUrl": "",
-    "year": 2026,
-    "language": "Telugu",
-    "genre": "Comedy",
-    "rating": 8,
-    "cast": "",
-    "featured": true,
-    "trending": false,
-    "upcoming": false,
-    "releaseDate": "",
-    "isRentOnly": true,
-    "rentPrice": 49,
-    "rentHours": 48,
-    "enabled": true,
-    "sources": [
+    id: 'm_1797597565746',
+    title: 'ENE Repeat',
+    type: 'Movie',
+    description:
+      'The gang from Ee Nagaraniki Emaindi is back with Part 2, bringing the same chaos, friendships, and unfiltered love for life, but this time with plenty of unfinished business. As old bonds are tested and new adventures unfold, another unforgettable ride filled with fun, madness, and heartfelt moments begins.',
+    poster:
+      'https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/E8vDc_W8CLv7-yMQu8KMEC7Rrr8/AAAABVLClWjGL_54TjF-pngc4fCk0wULXNuly9P-7vd-lVkgVt0llyYoNp2twiwG3OUWrepYe0REkIBDxPPfx43NTAJocg5yvVqSis-a.webp?r=7ee',
+    backdrop:
+      'https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/E8vDc_W8CLv7-yMQu8KMEC7Rrr8/AAAABVLClWjGL_54TjF-pngc4fCk0wULXNuly9P-7vd-lVkgVt0llyYoNp2twiwG3OUWrepYe0REkIBDxPPfx43NTAJocg5yvVqSis-a.webp?r=7ee',
+    trailerUrl: '',
+    year: 2026,
+    language: 'Telugu',
+    genre: 'Comedy',
+    rating: 8,
+    cast: '',
+    featured: true,
+    trending: false,
+    upcoming: false,
+    releaseDate: '',
+    isRentOnly: false,
+    rentPrice: 49,
+    rentHours: 48,
+    enabled: true,
+    sources: [
       {
-        "label": "Mirror",
-        "quality": "1080p",
-        "url": "https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/ENE%20Repeat.mp4"
+        label: 'Mirror',
+        quality: '1080p',
+        url: 'https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/ENE%20Repeat.mp4'
       }
     ],
-    "subtitles": [],
-    "seasons": []
+    subtitles: [],
+    seasons: [],
+    logo:
+      'https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/PDoBjt9dqX4c-jt8BV7fTSHOMzA/AAAABeMLfELNuvo3w8CGr0Q3okgo9hRELxjel1oreEEEiAB-ruo-cMgeLPr_qST_aN_nO4IhkNPo5sA-Us9XgWjwtsQ_9_lcfDpwU5WD231vptg.webp?r=49b'
   },
   {
-    "id": "m_1797595286336",
-    "title": "Orijinal",
-    "type": "Movie",
-    "description": "Orijinal is a time-travel story that blends humour, fantasy, thriller, and emotion. At its heart is the unusual bond between two versions of the same person from different timelines, whose unexpected encounter leads to a unique journey of friendship, identity, and fate.",
-    "poster": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10",
-    "backdrop": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10",
-    "trailerUrl": "",
-    "year": 2026,
-    "language": "Telugu",
-    "genre": "Drama",
-    "rating": 8,
-    "cast": "",
-    "featured": false,
-    "trending": false,
-    "upcoming": false,
-    "releaseDate": "",
-    "isRentOnly": false,
-    "rentPrice": 49,
-    "rentHours": 48,
-    "enabled": true,
-    "sources": [
+    id: 'm_1797595286336',
+    title: 'Orijinal',
+    type: 'Movie',
+    description:
+      'Orijinal is a time-travel story that blends humour, fantasy, thriller, and emotion. At its heart is the unusual bond between two versions of the same person from different timelines, whose unexpected encounter leads to a unique journey of friendship, identity, and fate.',
+    poster: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10',
+    backdrop: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10',
+    trailerUrl: '',
+    year: 2026,
+    language: 'Telugu',
+    genre: 'Drama',
+    rating: 8,
+    cast: '',
+    featured: false,
+    trending: false,
+    upcoming: false,
+    releaseDate: '',
+    isRentOnly: false,
+    rentPrice: 49,
+    rentHours: 48,
+    enabled: true,
+    sources: [
       {
-        "label": "Direct HD",
-        "quality": "1080p",
-        "url": "https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/Orijinal.mp4"
+        label: 'Direct HD',
+        quality: '1080p',
+        url: 'https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/Orijinal.mp4'
       }
     ],
-    "subtitles": [],
-    "seasons": [],
-    "logo": "https://mena-img-cdn-lb.aws.playco.com/simplysouth/ORIJINALY2026MML/ORIJINALY2026MML-title-logo-en.png"
+    subtitles: [],
+    seasons: [],
+    logo: 'https://mena-img-cdn-lb.aws.playco.com/simplysouth/ORIJINALY2026MML/ORIJINALY2026MML-title-logo-en.png'
   }
 ];
 
@@ -1905,6 +1992,28 @@ export default function App() {
   }, [movies]);
 
   useEffect(() => {
+    let cancelled = false;
+    const syncCatalog = async () => {
+      const session = getSavedSession();
+      const token = safeText(session?.idToken);
+      const remoteList = await fbListMoviesCatalog(token).catch(() => null);
+      if (cancelled || !Array.isArray(remoteList) || remoteList.length === 0) return;
+      remoteList.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      setMovies((prev) => {
+        if (JSON.stringify(prev) === JSON.stringify(remoteList)) return prev;
+        return remoteList;
+      });
+    };
+
+    syncCatalog();
+    const interval = setInterval(syncCatalog, 10000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [fbUser?.id]);
+
+  useEffect(() => {
     try {
       localStorage.setItem('cineplay_proxy', proxyUrl);
     } catch {}
@@ -1980,11 +2089,17 @@ export default function App() {
     };
     if (editingId) setMovies((prev) => prev.map((m) => (m.id === editingId ? payload : m)));
     else setMovies((prev) => [payload, ...prev]);
+    const session = getSavedSession();
+    fbSaveMovieCatalogDoc(payload, safeText(session?.idToken));
     setForm(emptyForm);
     setEditingId(null);
   };
 
-  const handleDeleteMovie = (id) => setMovies((prev) => prev.filter((m) => m.id !== id));
+  const handleDeleteMovie = (id) => {
+    setMovies((prev) => prev.filter((m) => m.id !== id));
+    const session = getSavedSession();
+    fbDeleteMovieCatalogDoc(id, safeText(session?.idToken));
+  };
 
   const handleCopyCatalog = async () => {
     try {
@@ -2002,6 +2117,9 @@ export default function App() {
       localStorage.removeItem('cineplay_movies');
     } catch {}
     setMovies(SAMPLE_MOVIES);
+    const session = getSavedSession();
+    const token = safeText(session?.idToken);
+    SAMPLE_MOVIES.forEach((m) => fbSaveMovieCatalogDoc(m, token));
   };
 
   const loadRentalRequests = async () => {
