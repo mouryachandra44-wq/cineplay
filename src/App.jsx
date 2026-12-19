@@ -931,7 +931,7 @@ export default function App() {
 
   const handleUnlockAdmin = (e) => {
     e.preventDefault();
-    if (pinInput === '6808') {
+    if (pinInput === '141995') {
       setAdminUnlocked(true);
       setPinError('');
     } else {
