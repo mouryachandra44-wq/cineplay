@@ -24,58 +24,63 @@ const detectFormat = (url = '') => {
 
 const SAMPLE_MOVIES = [
   {
-    "id": "m_1797597565746",
-    "title": "ENE Repeat",
-    "type": "Movie",
-    "description": "The gang from Ee Nagaraniki Emaindi is back with Part 2, bringing the same chaos, friendships, and unfiltered love for life, but this time with plenty of unfinished business. As old bonds are tested and new adventures unfold, another unforgettable ride filled with fun, madness, and heartfelt moments begins.",
-    "poster": "https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/E8vDc_W8CLv7-yMQu8KMEC7Rrr8/AAAABVLClWjGL_54TjF-pngc4fCk0wULXNuly9P-7vd-lVkgVt0llyYoNp2twiwG3OUWrepYe0REkIBDxPPfx43NTAJocg5yvVqSis-a.webp?r=7ee",
-    "backdrop": "https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/E8vDc_W8CLv7-yMQu8KMEC7Rrr8/AAAABVLClWjGL_54TjF-pngc4fCk0wULXNuly9P-7vd-lVkgVt0llyYoNp2twiwG3OUWrepYe0REkIBDxPPfx43NTAJocg5yvVqSis-a.webp?r=7ee",
-    "trailerUrl": "",
-    "year": 2026,
-    "language": "Telugu",
-    "genre": "Comedy",
-    "rating": 8,
-    "cast": "",
-    "featured": true,
-    "trending": false,
-    "enabled": true,
-    "sources": [
+    id: 'm_1797597565746',
+    title: 'ENE Repeat',
+    type: 'Movie',
+    description:
+      'The gang from Ee Nagaraniki Emaindi is back with Part 2, bringing the same chaos, friendships, and unfiltered love for life, but this time with plenty of unfinished business. As old bonds are tested and new adventures unfold, another unforgettable ride filled with fun, madness, and heartfelt moments begins.',
+    poster:
+      'https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/E8vDc_W8CLv7-yMQu8KMEC7Rrr8/AAAABVLClWjGL_54TjF-pngc4fCk0wULXNuly9P-7vd-lVkgVt0llyYoNp2twiwG3OUWrepYe0REkIBDxPPfx43NTAJocg5yvVqSis-a.webp?r=7ee',
+    backdrop:
+      'https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/E8vDc_W8CLv7-yMQu8KMEC7Rrr8/AAAABVLClWjGL_54TjF-pngc4fCk0wULXNuly9P-7vd-lVkgVt0llyYoNp2twiwG3OUWrepYe0REkIBDxPPfx43NTAJocg5yvVqSis-a.webp?r=7ee',
+    trailerUrl: '',
+    year: 2026,
+    language: 'Telugu',
+    genre: 'Comedy',
+    rating: 8,
+    cast: '',
+    featured: true,
+    trending: false,
+    enabled: true,
+    sources: [
       {
-        "label": "Mirror",
-        "quality": "1080p",
-        "url": "https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/ENE%20Repeat.mp4"
+        label: 'Mirror',
+        quality: '1080p',
+        url: 'https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/ENE%20Repeat.mp4'
       }
     ],
-    "subtitles": [],
-    "seasons": [],
-    "logo": "https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/PDoBjt9dqX4c-jt8BV7fTSHOMzA/AAAABeMLfELNuvo3w8CGr0Q3okgo9hRELxjel1oreEEEiAB-ruo-cMgeLPr_qST_aN_nO4IhkNPo5sA-Us9XgWjwtsQ_9_lcfDpwU5WD231vptg.webp?r=49b"
+    subtitles: [],
+    seasons: [],
+    logo:
+      'https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/PDoBjt9dqX4c-jt8BV7fTSHOMzA/AAAABeMLfELNuvo3w8CGr0Q3okgo9hRELxjel1oreEEEiAB-ruo-cMgeLPr_qST_aN_nO4IhkNPo5sA-Us9XgWjwtsQ_9_lcfDpwU5WD231vptg.webp?r=49b'
   },
   {
-    "id": "m_1797595286336",
-    "title": "Orijinal",
-    "type": "Movie",
-    "description": "Orijinal is a time-travel story that blends humour, fantasy, thriller, and emotion. At its heart is the unusual bond between two versions of the same person from different timelines, whose unexpected encounter leads to a unique journey of friendship, identity, and fate.",
-    "poster": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10",
-    "backdrop": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10",
-    "trailerUrl": "",
-    "year": 2026,
-    "language": "Telugu",
-    "genre": "Drama",
-    "rating": 8,
-    "cast": "",
-    "featured": false,
-    "trending": false,
-    "enabled": true,
-    "sources": [
+    id: 'm_1797595286336',
+    title: 'Orijinal',
+    type: 'Movie',
+    description:
+      'Orijinal is a time-travel story that blends humour, fantasy, thriller, and emotion. At its heart is the unusual bond between two versions of the same person from different timelines, whose unexpected encounter leads to a unique journey of friendship, identity, and fate.',
+    poster: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10',
+    backdrop: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10',
+    trailerUrl: '',
+    year: 2026,
+    language: 'Telugu',
+    genre: 'Drama',
+    rating: 8,
+    cast: '',
+    featured: false,
+    trending: false,
+    enabled: true,
+    sources: [
       {
-        "label": "Direct HD",
-        "quality": "1080p",
-        "url": "https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/Orijinal.mp4"
+        label: 'Direct HD',
+        quality: '1080p',
+        url: 'https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/Orijinal.mp4'
       }
     ],
-    "subtitles": [],
-    "seasons": [],
-    "logo": "https://mena-img-cdn-lb.aws.playco.com/simplysouth/ORIJINALY2026MML/ORIJINALY2026MML-title-logo-en.png"
+    subtitles: [],
+    seasons: [],
+    logo: 'https://mena-img-cdn-lb.aws.playco.com/simplysouth/ORIJINALY2026MML/ORIJINALY2026MML-title-logo-en.png'
   }
 ];
 
@@ -626,6 +631,42 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
 };
 
 const MovieDetailsModal = ({ movie, onClose, onPlay }) => {
+  const previewRef = useRef(null);
+  const startOffsetRef = useRef(0);
+  const [isPreviewReady, setIsPreviewReady] = useState(false);
+  const [previewEnded, setPreviewEnded] = useState(false);
+  const [isMuted, setIsMuted] = useState(true);
+
+  const previewUrl =
+    movie?.sources?.[0]?.url ||
+    movie?.seasons?.[0]?.episodes?.[0]?.url ||
+    '';
+
+  const handleLoadedMetadata = (e) => {
+    const vid = e.currentTarget;
+    const dur = vid.duration || 0;
+    if (dur > 90) {
+      // Pick a random starting point between 10% and 70% of the movie
+      const minStart = dur * 0.1;
+      const maxStart = Math.max(minStart + 10, dur * 0.7 - 60);
+      const randomStart = minStart + Math.random() * (maxStart - minStart);
+      startOffsetRef.current = randomStart;
+      vid.currentTime = randomStart;
+    } else {
+      startOffsetRef.current = 0;
+    }
+    vid.play().catch(() => {});
+  };
+
+  const handleTimeUpdate = (e) => {
+    const vid = e.currentTarget;
+    if (vid.currentTime - startOffsetRef.current >= 60) {
+      // Stop after 1 minute (60s) clip and fade back to backdrop
+      vid.pause();
+      setPreviewEnded(true);
+    }
+  };
+
   return (
     <div
       onClick={onClose}
@@ -637,15 +678,44 @@ const MovieDetailsModal = ({ movie, onClose, onPlay }) => {
       >
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 z-10 p-2 rounded-full bg-black/70 hover:bg-[#E50914] text-white transition"
+          className="absolute top-4 right-4 z-20 p-2 rounded-full bg-black/70 hover:bg-[#E50914] text-white transition"
         >
           <X className="w-5 h-5" />
         </button>
 
-        <div className="relative h-56 sm:h-80">
+        <div className="relative h-56 sm:h-80 bg-black overflow-hidden">
           <img src={movie.backdrop || movie.poster} alt={movie.title} className="w-full h-full object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#181818] via-[#181818]/40 to-transparent" />
-          <div className="absolute bottom-5 left-5 right-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+
+          {previewUrl && !previewEnded && (
+            <video
+              ref={previewRef}
+              src={previewUrl}
+              muted={isMuted}
+              playsInline
+              preload="metadata"
+              onLoadedMetadata={handleLoadedMetadata}
+              onPlaying={() => setIsPreviewReady(true)}
+              onTimeUpdate={handleTimeUpdate}
+              onError={() => setPreviewEnded(true)}
+              className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${
+                isPreviewReady ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+          )}
+
+          <div className="absolute inset-0 bg-gradient-to-t from-[#181818] via-[#181818]/40 to-transparent pointer-events-none" />
+
+          {previewUrl && isPreviewReady && !previewEnded && (
+            <button
+              onClick={() => setIsMuted((prev) => !prev)}
+              className="absolute bottom-5 right-5 z-20 p-2 rounded-full bg-black/60 hover:bg-black/85 border border-white/25 text-white transition"
+              title={isMuted ? 'Unmute Preview' : 'Mute Preview'}
+            >
+              {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+          )}
+
+          <div className="absolute bottom-5 left-5 right-16 flex flex-col sm:flex-row sm:items-end justify-between gap-4 z-10">
             <div>
               <div className="flex flex-wrap items-center gap-2 text-xs mb-2">
                 <span className="text-emerald-400 font-bold">{Math.round((movie.rating || 8) * 10)}% Match</span>
