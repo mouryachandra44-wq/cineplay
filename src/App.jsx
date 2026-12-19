@@ -1,12 +1,176 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import {
-  Play, Pause, Volume2, VolumeX, Maximize, Minimize,
-  Search, Plus, Edit2, Trash2, X, ChevronLeft,
-  Tv, Shield, Check, AlertCircle,
-  RotateCcw, RotateCw, Loader2, LogOut,
-  Sparkles, TrendingUp, Calendar, Globe, Link as LinkIcon,
-  Copy, RefreshCw
-} from 'lucide-react';
+
+const Play = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polygon points="6 3 20 12 6 21 6 3" />
+  </svg>
+);
+const Pause = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <rect x="6" y="4" width="4" height="16" />
+    <rect x="14" y="4" width="4" height="16" />
+  </svg>
+);
+const Volume2 = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+  </svg>
+);
+const VolumeX = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+    <line x1="22" y1="9" x2="16" y2="15" />
+    <line x1="16" y1="9" x2="22" y2="15" />
+  </svg>
+);
+const Maximize = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+    <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+    <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+    <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+  </svg>
+);
+const Minimize = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M8 3v3a2 2 0 0 1-2 2H3" />
+    <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+    <path d="M3 16h3a2 2 0 0 1 2 2v3" />
+    <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
+  </svg>
+);
+const Search = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <circle cx="11" cy="11" r="8" />
+    <path d="m21 21-4.3-4.3" />
+  </svg>
+);
+const Plus = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M5 12h14" />
+    <path d="M12 5v14" />
+  </svg>
+);
+const Edit2 = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+  </svg>
+);
+const Trash2 = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M3 6h18" />
+    <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+    <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+    <line x1="10" x2="10" y1="11" y2="17" />
+    <line x1="14" x2="14" y1="11" y2="17" />
+  </svg>
+);
+const X = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
+  </svg>
+);
+const ChevronLeft = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="m15 18-6-6 6-6" />
+  </svg>
+);
+const Tv = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <rect width="20" height="15" x="2" y="7" rx="2" ry="2" />
+    <polyline points="17 2 12 7 7 2" />
+  </svg>
+);
+const Shield = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+  </svg>
+);
+const Check = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M20 6 9 17l-5-5" />
+  </svg>
+);
+const AlertCircle = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <circle cx="12" cy="12" r="10" />
+    <line x1="12" x2="12" y1="8" y2="12" />
+    <line x1="12" x2="12.01" y1="16" y2="16" />
+  </svg>
+);
+const RotateCcw = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+    <path d="M3 3v5h5" />
+  </svg>
+);
+const RotateCw = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+    <path d="M21 3v5h-5" />
+  </svg>
+);
+const Loader2 = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+  </svg>
+);
+const LogOut = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+    <polyline points="16 17 21 12 16 7" />
+    <line x1="21" x2="9" y1="12" y2="12" />
+  </svg>
+);
+const Sparkles = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
+  </svg>
+);
+const TrendingUp = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
+    <polyline points="16 7 22 7 22 13" />
+  </svg>
+);
+const Calendar = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
+    <line x1="16" x2="16" y1="2" y2="6" />
+    <line x1="8" x2="8" y1="2" y2="6" />
+    <line x1="3" x2="21" y1="10" y2="10" />
+  </svg>
+);
+const Globe = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <circle cx="12" cy="12" r="10" />
+    <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+    <path d="M2 12h20" />
+  </svg>
+);
+const LinkIcon = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+  </svg>
+);
+const Copy = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+    <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+  </svg>
+);
+const RefreshCw = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+    <path d="M21 3v5h-5" />
+    <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+    <path d="M8 16H3v5" />
+  </svg>
+);
 
 const LANGUAGES = ['Telugu', 'Tamil', 'Hindi', 'Malayalam', 'Kannada', 'English'];
 const GENRES = ['Action', 'Drama', 'Sci-Fi', 'Thriller', 'Romance', 'Comedy', 'Horror', 'Adventure', 'Crime'];
@@ -672,7 +836,6 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
     const vid = e.currentTarget;
     const dur = vid.duration || 0;
     if (dur > 90) {
-      // Pick a random starting point between 10% and 70% of the movie
       const minStart = dur * 0.1;
       const maxStart = Math.max(minStart + 10, dur * 0.7 - 60);
       const randomStart = minStart + Math.random() * (maxStart - minStart);
@@ -683,7 +846,6 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
     }
     vid.muted = isMuted;
     vid.play().catch(() => {
-      // Fallback to muted autoplay if browser blocks unmuted autoplay
       setIsMuted(true);
       vid.muted = true;
       vid.play().catch(() => {});
@@ -693,7 +855,6 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
   const handleTimeUpdate = (e) => {
     const vid = e.currentTarget;
     if (vid.currentTime - startOffsetRef.current >= 60) {
-      // Stop after 1 minute (60s) clip and fade back to backdrop
       vid.pause();
       setPreviewEnded(true);
     }
@@ -864,16 +1025,12 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
 
 const MovieRow = ({ title, movies, onSelect, iconType, ranked = false }) => {
   if (!movies.length) return null;
-  const renderIcon = () => {
-    if (iconType === 'trending') return <TrendingUp className="w-4 h-4 text-[#E50914]" />;
-    if (iconType === 'calendar') return <Calendar className="w-4 h-4 text-[#E50914]" />;
-    if (iconType === 'tv') return <Tv className="w-4 h-4 text-[#E50914]" />;
-    return null;
-  };
   return (
     <section className="space-y-3 group/row">
       <h2 className="text-base sm:text-xl font-bold text-white tracking-tight flex items-center gap-2 px-1">
-        {renderIcon()}
+        {iconType === 'trending' && <TrendingUp className="w-4 h-4 text-[#E50914]" />}
+        {iconType === 'calendar' && <Calendar className="w-4 h-4 text-[#E50914]" />}
+        {iconType === 'tv' && <Tv className="w-4 h-4 text-[#E50914]" />}
         {title}
       </h2>
       <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-4 scrollbar-thin">
@@ -953,7 +1110,13 @@ export default function App() {
       return SAMPLE_MOVIES;
     }
   });
-  const [proxyUrl, setProxyUrl] = useState(() => localStorage.getItem('cineplay_proxy') || '');
+  const [proxyUrl, setProxyUrl] = useState(() => {
+    try {
+      return localStorage.getItem('cineplay_proxy') || '';
+    } catch {
+      return '';
+    }
+  });
   const [view, setView] = useState('home');
   const [adminUnlocked, setAdminUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState('');
@@ -962,11 +1125,13 @@ export default function App() {
   const [selectedMovie, setSelectedMovie] = useState(null);
   const [playingData, setPlayingData] = useState(null);
 
+  const heroSectionRef = useRef(null);
   const heroVideoRef = useRef(null);
   const heroStartOffsetRef = useRef(0);
   const [heroPreviewReady, setHeroPreviewReady] = useState(false);
   const [heroPreviewEnded, setHeroPreviewEnded] = useState(false);
   const [heroMuted, setHeroMuted] = useState(false);
+  const [heroInView, setHeroInView] = useState(true);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterLang, setFilterLang] = useState('All');
@@ -1001,11 +1166,15 @@ export default function App() {
   const [editingId, setEditingId] = useState(null);
 
   useEffect(() => {
-    localStorage.setItem('cineplay_movies', JSON.stringify(movies));
+    try {
+      localStorage.setItem('cineplay_movies', JSON.stringify(movies));
+    } catch {}
   }, [movies]);
 
   useEffect(() => {
-    localStorage.setItem('cineplay_proxy', proxyUrl);
+    try {
+      localStorage.setItem('cineplay_proxy', proxyUrl);
+    } catch {}
   }, [proxyUrl]);
 
   useEffect(() => {
@@ -1029,11 +1198,15 @@ export default function App() {
     featuredMovie?.seasons?.[0]?.episodes?.[0]?.url ||
     '';
 
+  const isFiltering =
+    searchQuery.trim() || filterLang !== 'All' || filterGenre !== 'All' || filterYear !== 'All';
+
   useEffect(() => {
     setHeroPreviewReady(false);
     setHeroPreviewEnded(false);
+    setHeroMuted(false);
     heroStartOffsetRef.current = 0;
-  }, [featuredMovie?.id]);
+  }, [heroPreviewUrl]);
 
   const handleHeroLoadedMetadata = (e) => {
     const vid = e.currentTarget;
@@ -1047,23 +1220,27 @@ export default function App() {
     } else {
       heroStartOffsetRef.current = 0;
     }
-    vid.muted = heroMuted;
-    vid.play().catch(() => {
-      setHeroMuted(true);
-      vid.muted = true;
-      vid.play().catch(() => {});
-    });
+    vid.muted = false;
+    vid.volume = 1;
+    vid.play()
+      .then(() => {
+        setHeroMuted(false);
+      })
+      .catch(() => {
+        setHeroMuted(true);
+        vid.muted = true;
+        vid.play().catch(() => {});
+      });
   };
 
   useEffect(() => {
-    if (!heroMuted || !heroVideoRef.current) return;
+    if (!heroMuted) return;
     const autoUnmute = () => {
-      const vid = heroVideoRef.current;
-      if (vid) {
-        vid.muted = false;
-        vid.volume = 1;
-        setHeroMuted(false);
-        vid.play().catch(() => {});
+      setHeroMuted(false);
+      if (heroVideoRef.current) {
+        heroVideoRef.current.muted = false;
+        heroVideoRef.current.volume = 1;
+        heroVideoRef.current.play().catch(() => {});
       }
       window.removeEventListener('pointerdown', autoUnmute);
       window.removeEventListener('keydown', autoUnmute);
@@ -1090,6 +1267,29 @@ export default function App() {
     }
   };
 
+  useEffect(() => {
+    const el = heroSectionRef.current;
+    if (!el || isFiltering) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setHeroInView(entry.isIntersecting);
+      },
+      { threshold: 0.25 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [featuredMovie?.id, isFiltering, view]);
+
+  useEffect(() => {
+    const vid = heroVideoRef.current;
+    if (!vid || heroPreviewEnded) return;
+    if (heroInView && !selectedMovie && !playingData) {
+      vid.play().catch(() => {});
+    } else {
+      vid.pause();
+    }
+  }, [heroInView, selectedMovie, playingData, heroPreviewEnded]);
+
   const years = useMemo(() => {
     const s = new Set(activeMovies.map((m) => String(m.year)));
     return ['All', ...Array.from(s).sort((a, b) => Number(b) - Number(a))];
@@ -1110,9 +1310,6 @@ export default function App() {
     else list.sort((a, b) => b.year - a.year);
     return list;
   }, [activeMovies, searchQuery, filterLang, filterGenre, filterYear, sortBy]);
-
-  const isFiltering =
-    searchQuery.trim() || filterLang !== 'All' || filterGenre !== 'All' || filterYear !== 'All';
 
   const handleSaveMovie = (e) => {
     e.preventDefault();
@@ -1296,7 +1493,10 @@ export default function App() {
       {view === 'home' && (
         <main className="pb-20">
           {!isFiltering && featuredMovie && (
-            <section className="relative h-[68vh] sm:h-[82vh] w-full overflow-hidden -mt-16 bg-black">
+            <section
+              ref={heroSectionRef}
+              className="relative h-[68vh] sm:h-[82vh] w-full overflow-hidden -mt-16 bg-black"
+            >
               <img
                 src={featuredMovie.backdrop || featuredMovie.poster}
                 alt={featuredMovie.title}
@@ -1331,17 +1531,10 @@ export default function App() {
                       if (!next) heroVideoRef.current.volume = 1;
                     }
                   }}
-                  className="absolute bottom-24 sm:bottom-28 right-4 sm:right-12 z-20 flex items-center gap-2 px-3 py-2 rounded-full bg-black/60 hover:bg-black/85 border border-white/25 text-white backdrop-blur-md transition text-xs font-semibold"
+                  className="absolute bottom-24 sm:bottom-28 right-4 sm:right-12 z-20 p-2 rounded-full bg-black/60 hover:bg-black/85 border border-white/25 text-white transition"
                   title={heroMuted ? 'Unmute Preview' : 'Mute Preview'}
                 >
-                  {heroMuted ? (
-                    <>
-                      <VolumeX className="w-4 h-4" />
-                      <span>Tap to unmute</span>
-                    </>
-                  ) : (
-                    <Volume2 className="w-4 h-4" />
-                  )}
+                  {heroMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
                 </button>
               )}
               <div className="absolute bottom-20 sm:bottom-28 left-4 sm:left-12 max-w-2xl space-y-4 sm:space-y-5 z-10">
