@@ -6,7 +6,7 @@ import {
   RotateCcw, RotateCw, Loader2, LogOut,
   Sparkles, TrendingUp, Calendar, Globe, Link as LinkIcon,
   Copy, RefreshCw
-} from 'lucide-react';
+} from 'lucide-react';x
 
 const LANGUAGES = ['Telugu', 'Tamil', 'Hindi', 'Malayalam', 'Kannada', 'English'];
 const GENRES = ['Action', 'Drama', 'Sci-Fi', 'Thriller', 'Romance', 'Comedy', 'Horror', 'Adventure', 'Crime'];
@@ -103,10 +103,6 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   const [activeSourceIdx, setActiveSourceIdx] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
-  const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== 'undefined' &&
-    (window.innerWidth < 768 || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent))
-  );
 
   const allSources = currentEp
     ? [{ label: `S${currentEp.season}E${currentEp.number}`, quality: currentEp.quality || 'HD', url: currentEp.url }]
@@ -239,9 +235,6 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   };
 
   useEffect(() => {
-    const onResize = () =>
-      setIsMobile(window.innerWidth < 768 || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
-    window.addEventListener('resize', onResize);
     const onFsChange = () =>
       setIsFullscreen(Boolean(document.fullscreenElement || document.webkitFullscreenElement));
     document.addEventListener('fullscreenchange', onFsChange);
@@ -249,7 +242,7 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
     setVideoError('');
     setIsLoading(false);
 
-    if (!isMobile && videoRef.current) {
+    if (videoRef.current) {
       videoRef.current
         .play()
         .then(() => setIsPlaying(true))
@@ -260,124 +253,11 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
     }
 
     return () => {
-      window.removeEventListener('resize', onResize);
       document.removeEventListener('fullscreenchange', onFsChange);
       document.removeEventListener('webkitfullscreenchange', onFsChange);
       clearTimeout(hideTimerRef.current);
     };
-  }, [finalUrl, isMobile]);
-
-  if (isMobile) {
-    return (
-      <div className="fixed inset-0 z-50 bg-black flex flex-col justify-between select-none">
-        <div className="flex items-center justify-between px-3 py-3 bg-gradient-to-b from-black to-transparent">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button onClick={onClose} className="p-2 rounded-full bg-white/10 text-white shrink-0">
-              <ChevronLeft className="w-5 h-5" />
-            </button>
-            <div className="min-w-0">
-              {movie.logo ? (
-                <img src={movie.logo} alt={movie.title} className="h-7 max-w-[140px] object-contain" />
-              ) : (
-                <h2 className="text-white text-sm font-semibold truncate">{movie.title}</h2>
-              )}
-              <p className="text-[11px] text-[#E50914]">
-                {activeSource?.quality || 'HD'} • {detectFormat(rawUrl)}
-              </p>
-            </div>
-          </div>
-          <button onClick={onClose} className="p-2 rounded-full bg-white/10 text-white shrink-0">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="relative flex-1 min-h-[240px] flex items-center justify-center bg-black px-2">
-          {videoError && (
-            <div className="absolute top-3 inset-x-3 z-20 p-3 rounded-xl bg-red-950/90 border border-red-700 text-xs text-red-100 space-y-2">
-              <p>{videoError}</p>
-              {rawUrl && (
-                <a
-                  href={rawUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 underline font-semibold text-white"
-                >
-                  Open video link directly <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              )}
-            </div>
-          )}
-          <video
-            key={finalUrl}
-            ref={videoRef}
-            src={finalUrl}
-            controls
-            playsInline
-            preload="metadata"
-            onPlay={() => {
-              setIsPlaying(true);
-              setVideoError('');
-            }}
-            onPause={(e) => {
-              setIsPlaying(false);
-              if (e.currentTarget.currentTime > 2) {
-                localStorage.setItem(progressKey, String(e.currentTarget.currentTime));
-              }
-            }}
-            onLoadedMetadata={(e) => {
-              const dur = e.currentTarget.duration || 0;
-              setDuration(dur);
-              const saved = parseFloat(localStorage.getItem(progressKey) || '0');
-              if (saved > 2 && (!dur || saved < dur - 5)) {
-                e.currentTarget.currentTime = saved;
-              }
-            }}
-            onTimeUpdate={(e) => {
-              const t = e.currentTarget.currentTime || 0;
-              if (t > 2) localStorage.setItem(progressKey, String(t));
-            }}
-            onError={(e) => {
-              const code = e.currentTarget.error?.code;
-              setVideoError(
-                `Unable to play this video on mobile (Error code: ${code || 'unknown'}). Note: .mkv / x265 files often require MP4 or VLC on mobile.`
-              );
-            }}
-            onEnded={() => localStorage.removeItem(progressKey)}
-            className="w-full max-h-[75vh] object-contain bg-black rounded-lg"
-          />
-        </div>
-
-        <div className="p-3 bg-zinc-950 border-t border-white/10 flex items-center justify-between gap-2 overflow-x-auto">
-          <div className="flex items-center gap-1.5">
-            {[0.75, 1, 1.25, 1.5, 2].map((rate) => (
-              <button
-                key={rate}
-                onClick={() => handleSpeedChange(rate)}
-                className={`px-2.5 py-1 rounded-full text-xs font-bold ${
-                  playbackRate === rate ? 'bg-[#E50914] text-white' : 'bg-white/10 text-zinc-300'
-                }`}
-              >
-                {rate}x
-              </button>
-            ))}
-          </div>
-          {allSources.length > 1 && (
-            <select
-              value={activeSourceIdx}
-              onChange={(e) => setActiveSourceIdx(Number(e.target.value))}
-              className="bg-zinc-900 border border-zinc-700 text-xs text-white rounded-lg px-2 py-1"
-            >
-              {allSources.map((s, i) => (
-                <option key={i} value={i}>
-                  {s.label || s.quality}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-      </div>
-    );
-  }
+  }, [finalUrl]);
 
   return (
     <div
