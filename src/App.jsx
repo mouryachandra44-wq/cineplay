@@ -630,17 +630,43 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   );
 };
 
-const MovieDetailsModal = ({ movie, onClose, onPlay }) => {
+const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPlay }) => {
   const previewRef = useRef(null);
   const startOffsetRef = useRef(0);
   const [isPreviewReady, setIsPreviewReady] = useState(false);
   const [previewEnded, setPreviewEnded] = useState(false);
-  const [isMuted, setIsMuted] = useState(true);
+  const [isMuted, setIsMuted] = useState(false);
+
+  const firstEp = movie?.seasons?.[0]?.episodes?.[0]
+    ? { ...movie.seasons[0].episodes[0], season: movie.seasons[0].number }
+    : null;
+  const progressKey = `cineplay_progress_${movie.id}_${
+    firstEp ? `s${firstEp.season}e${firstEp.number}` : 'main'
+  }`;
+  const savedProgress = (() => {
+    try {
+      return parseFloat(localStorage.getItem(progressKey) || '0');
+    } catch {
+      return 0;
+    }
+  })();
+  const hasResume = savedProgress > 2;
 
   const previewUrl =
     movie?.sources?.[0]?.url ||
     movie?.seasons?.[0]?.episodes?.[0]?.url ||
     '';
+
+  const recommendations = useMemo(() => {
+    const others = (allMovies || []).filter((m) => m.id !== movie.id && m.enabled !== false);
+    return others
+      .sort((a, b) => {
+        const scoreA = (a.genre === movie.genre ? 2 : 0) + (a.language === movie.language ? 1 : 0);
+        const scoreB = (b.genre === movie.genre ? 2 : 0) + (b.language === movie.language ? 1 : 0);
+        return scoreB - scoreA || (b.rating || 0) - (a.rating || 0);
+      })
+      .slice(0, 6);
+  }, [allMovies, movie.id, movie.genre, movie.language]);
 
   const handleLoadedMetadata = (e) => {
     const vid = e.currentTarget;
@@ -655,7 +681,13 @@ const MovieDetailsModal = ({ movie, onClose, onPlay }) => {
     } else {
       startOffsetRef.current = 0;
     }
-    vid.play().catch(() => {});
+    vid.muted = isMuted;
+    vid.play().catch(() => {
+      // Fallback to muted autoplay if browser blocks unmuted autoplay
+      setIsMuted(true);
+      vid.muted = true;
+      vid.play().catch(() => {});
+    });
   };
 
   const handleTimeUpdate = (e) => {
@@ -718,6 +750,11 @@ const MovieDetailsModal = ({ movie, onClose, onPlay }) => {
           <div className="absolute bottom-5 left-5 right-16 flex flex-col sm:flex-row sm:items-end justify-between gap-4 z-10">
             <div>
               <div className="flex flex-wrap items-center gap-2 text-xs mb-2">
+                {movie.upcoming && (
+                  <span className="px-2 py-0.5 rounded bg-amber-400 text-black font-bold">
+                    {movie.releaseDate ? `Releasing ${movie.releaseDate}` : 'Coming Soon'}
+                  </span>
+                )}
                 <span className="text-emerald-400 font-bold">{Math.round((movie.rating || 8) * 10)}% Match</span>
                 <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200">{movie.year}</span>
                 <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200">{movie.language}</span>
@@ -736,17 +773,10 @@ const MovieDetailsModal = ({ movie, onClose, onPlay }) => {
             </div>
             {(movie.sources?.length > 0 || movie.seasons?.[0]?.episodes?.[0]) && (
               <button
-                onClick={() =>
-                  onPlay(
-                    movie,
-                    movie.seasons?.[0]?.episodes?.[0]
-                      ? { ...movie.seasons[0].episodes[0], season: movie.seasons[0].number }
-                      : null
-                  )
-                }
+                onClick={() => onPlay(movie, firstEp)}
                 className="inline-flex items-center justify-center gap-2 px-7 py-2.5 rounded bg-white hover:bg-white/85 text-black font-bold transition shadow-lg"
               >
-                <Play className="w-5 h-5 fill-current" /> Play
+                <Play className="w-5 h-5 fill-current" /> {hasResume ? 'Resume' : 'Play'}
               </button>
             )}
           </div>
@@ -789,6 +819,41 @@ const MovieDetailsModal = ({ movie, onClose, onPlay }) => {
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+
+          {recommendations.length > 0 && (
+            <div className="space-y-3 pt-4 border-t border-zinc-800">
+              <h3 className="text-white font-bold text-base sm:text-lg">More Like This</h3>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {recommendations.map((rec) => (
+                  <button
+                    key={rec.id}
+                    onClick={() => onSelectMovie && onSelectMovie(rec)}
+                    className="group text-left rounded-xl overflow-hidden bg-zinc-900 border border-zinc-800 hover:border-white/30 transition"
+                  >
+                    <div className="relative aspect-video bg-black overflow-hidden">
+                      <img
+                        src={rec.backdrop || rec.poster}
+                        alt={rec.title}
+                        className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
+                      <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/75 text-[10px] font-bold text-amber-300">
+                        ★ {rec.rating || 8.0}
+                      </span>
+                    </div>
+                    <div className="p-2.5 space-y-0.5">
+                      <p className="text-xs sm:text-sm font-semibold text-white truncate group-hover:text-[#E50914] transition">
+                        {rec.title}
+                      </p>
+                      <p className="text-[11px] text-zinc-400">
+                        {rec.year} • {rec.language} • {rec.genre}
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -841,11 +906,15 @@ const MovieRow = ({ title, movies, onSelect, iconType, ranked = false }) => {
                   <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/75 backdrop-blur text-[10px] font-bold text-zinc-200 font-mono">
                     {num}
                   </div>
-                  {m.year >= 2025 && (
+                  {m.upcoming ? (
+                    <div className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-amber-400 text-black text-[9px] font-bold tracking-wide">
+                      {m.releaseDate || 'Coming Soon'}
+                    </div>
+                  ) : m.year >= 2025 ? (
                     <div className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-white text-black text-[9px] font-bold tracking-wide">
                       New release
                     </div>
-                  )}
+                  ) : null}
                 </div>
                 <div className="px-0.5 space-y-0.5">
                   <p className="text-white text-xs sm:text-sm font-semibold truncate group-hover:text-[#E50914] transition">
@@ -893,6 +962,12 @@ export default function App() {
   const [selectedMovie, setSelectedMovie] = useState(null);
   const [playingData, setPlayingData] = useState(null);
 
+  const heroVideoRef = useRef(null);
+  const heroStartOffsetRef = useRef(0);
+  const [heroPreviewReady, setHeroPreviewReady] = useState(false);
+  const [heroPreviewEnded, setHeroPreviewEnded] = useState(false);
+  const [heroMuted, setHeroMuted] = useState(false);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [filterLang, setFilterLang] = useState('All');
   const [filterGenre, setFilterGenre] = useState('All');
@@ -915,6 +990,8 @@ export default function App() {
     cast: '',
     featured: false,
     trending: false,
+    upcoming: false,
+    releaseDate: '',
     enabled: true,
     sources: [{ label: 'Direct HD', quality: '1080p', url: '' }],
     subtitles: [],
@@ -947,6 +1024,71 @@ export default function App() {
 
   const activeMovies = useMemo(() => movies.filter((m) => m.enabled), [movies]);
   const featuredMovie = activeMovies.find((m) => m.featured) || activeMovies[0];
+  const heroPreviewUrl =
+    featuredMovie?.sources?.[0]?.url ||
+    featuredMovie?.seasons?.[0]?.episodes?.[0]?.url ||
+    '';
+
+  useEffect(() => {
+    setHeroPreviewReady(false);
+    setHeroPreviewEnded(false);
+    heroStartOffsetRef.current = 0;
+  }, [featuredMovie?.id]);
+
+  const handleHeroLoadedMetadata = (e) => {
+    const vid = e.currentTarget;
+    const dur = vid.duration || 0;
+    if (dur > 90) {
+      const minStart = dur * 0.1;
+      const maxStart = Math.max(minStart + 10, dur * 0.7 - 60);
+      const randomStart = minStart + Math.random() * (maxStart - minStart);
+      heroStartOffsetRef.current = randomStart;
+      vid.currentTime = randomStart;
+    } else {
+      heroStartOffsetRef.current = 0;
+    }
+    vid.muted = heroMuted;
+    vid.play().catch(() => {
+      setHeroMuted(true);
+      vid.muted = true;
+      vid.play().catch(() => {});
+    });
+  };
+
+  useEffect(() => {
+    if (!heroMuted || !heroVideoRef.current) return;
+    const autoUnmute = () => {
+      const vid = heroVideoRef.current;
+      if (vid) {
+        vid.muted = false;
+        vid.volume = 1;
+        setHeroMuted(false);
+        vid.play().catch(() => {});
+      }
+      window.removeEventListener('pointerdown', autoUnmute);
+      window.removeEventListener('keydown', autoUnmute);
+      window.removeEventListener('click', autoUnmute);
+      window.removeEventListener('touchstart', autoUnmute);
+    };
+    window.addEventListener('pointerdown', autoUnmute, { once: true });
+    window.addEventListener('keydown', autoUnmute, { once: true });
+    window.addEventListener('click', autoUnmute, { once: true });
+    window.addEventListener('touchstart', autoUnmute, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', autoUnmute);
+      window.removeEventListener('keydown', autoUnmute);
+      window.removeEventListener('click', autoUnmute);
+      window.removeEventListener('touchstart', autoUnmute);
+    };
+  }, [heroMuted]);
+
+  const handleHeroTimeUpdate = (e) => {
+    const vid = e.currentTarget;
+    if (vid.currentTime - heroStartOffsetRef.current >= 60) {
+      vid.pause();
+      setHeroPreviewEnded(true);
+    }
+  };
 
   const years = useMemo(() => {
     const s = new Set(activeMovies.map((m) => String(m.year)));
@@ -1154,15 +1296,55 @@ export default function App() {
       {view === 'home' && (
         <main className="pb-20">
           {!isFiltering && featuredMovie && (
-            <section className="relative h-[68vh] sm:h-[82vh] w-full overflow-hidden -mt-16">
+            <section className="relative h-[68vh] sm:h-[82vh] w-full overflow-hidden -mt-16 bg-black">
               <img
                 src={featuredMovie.backdrop || featuredMovie.poster}
                 alt={featuredMovie.title}
                 className="w-full h-full object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#0a0a0c] via-[#0a0a0c]/65 to-transparent" />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a0c] via-transparent to-black/50" />
-              <div className="absolute bottom-20 sm:bottom-28 left-4 sm:left-12 max-w-2xl space-y-4 sm:space-y-5">
+              {heroPreviewUrl && !heroPreviewEnded && !selectedMovie && !playingData && (
+                <video
+                  key={heroPreviewUrl}
+                  ref={heroVideoRef}
+                  src={heroPreviewUrl}
+                  muted={heroMuted}
+                  playsInline
+                  preload="metadata"
+                  onLoadedMetadata={handleHeroLoadedMetadata}
+                  onPlaying={() => setHeroPreviewReady(true)}
+                  onTimeUpdate={handleHeroTimeUpdate}
+                  onError={() => setHeroPreviewEnded(true)}
+                  className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${
+                    heroPreviewReady ? 'opacity-100' : 'opacity-0'
+                  }`}
+                />
+              )}
+              <div className="absolute inset-0 bg-gradient-to-r from-[#0a0a0c] via-[#0a0a0c]/65 to-transparent pointer-events-none" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a0c] via-transparent to-black/50 pointer-events-none" />
+              {heroPreviewUrl && heroPreviewReady && !heroPreviewEnded && !selectedMovie && !playingData && (
+                <button
+                  onClick={() => {
+                    const next = !heroMuted;
+                    setHeroMuted(next);
+                    if (heroVideoRef.current) {
+                      heroVideoRef.current.muted = next;
+                      if (!next) heroVideoRef.current.volume = 1;
+                    }
+                  }}
+                  className="absolute bottom-24 sm:bottom-28 right-4 sm:right-12 z-20 flex items-center gap-2 px-3 py-2 rounded-full bg-black/60 hover:bg-black/85 border border-white/25 text-white backdrop-blur-md transition text-xs font-semibold"
+                  title={heroMuted ? 'Unmute Preview' : 'Mute Preview'}
+                >
+                  {heroMuted ? (
+                    <>
+                      <VolumeX className="w-4 h-4" />
+                      <span>Tap to unmute</span>
+                    </>
+                  ) : (
+                    <Volume2 className="w-4 h-4" />
+                  )}
+                </button>
+              )}
+              <div className="absolute bottom-20 sm:bottom-28 left-4 sm:left-12 max-w-2xl space-y-4 sm:space-y-5 z-10">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur border border-white/15 text-xs font-semibold text-white">
                   <Sparkles className="w-3.5 h-3.5 text-amber-400" />
                   <span>#1 in movies</span>
@@ -1339,6 +1521,12 @@ export default function App() {
                   onSelect={setSelectedMovie}
                 />
                 <MovieRow
+                  title="Upcoming releases"
+                  iconType="calendar"
+                  movies={activeMovies.filter((m) => m.upcoming)}
+                  onSelect={setSelectedMovie}
+                />
+                <MovieRow
                   title="New releases"
                   iconType="calendar"
                   movies={[...activeMovies].sort((a, b) => b.year - a.year)}
@@ -1512,7 +1700,15 @@ export default function App() {
                     placeholder="Movie Logo URL (Optional PNG)"
                     value={form.logo || ''}
                     onChange={(e) => setForm({ ...form, logo: e.target.value })}
-                    className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white sm:col-span-2 lg:col-span-3"
+                    className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white sm:col-span-2"
+                  />
+                  <input
+                    type="date"
+                    placeholder="Release Date"
+                    title="Release Date (for Upcoming movies)"
+                    value={form.releaseDate || ''}
+                    onChange={(e) => setForm({ ...form, releaseDate: e.target.value })}
+                    className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white"
                   />
                 </div>
                 <textarea
@@ -1605,6 +1801,15 @@ export default function App() {
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
+                      checked={form.upcoming}
+                      onChange={(e) => setForm({ ...form, upcoming: e.target.checked })}
+                      className="accent-amber-400"
+                    />{' '}
+                    Upcoming
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
                       checked={form.enabled}
                       onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
                       className="accent-[#E50914]"
@@ -1686,7 +1891,10 @@ export default function App() {
 
       {selectedMovie && (
         <MovieDetailsModal
+          key={selectedMovie.id}
           movie={selectedMovie}
+          allMovies={activeMovies}
+          onSelectMovie={(m) => setSelectedMovie(m)}
           onClose={() => setSelectedMovie(null)}
           onPlay={(movie, ep) => {
             setSelectedMovie(null);
