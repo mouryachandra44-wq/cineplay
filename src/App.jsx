@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Play, Pause, Volume2, VolumeX, Maximize, Minimize,
   Search, Plus, Edit2, Trash2, X, ChevronLeft,
-  Tv, Shield, Check, AlertCircle, ExternalLink,
+  Tv, Shield, Check, AlertCircle,
   RotateCcw, RotateCw, Loader2, LogOut,
   Sparkles, TrendingUp, Calendar, Globe, Link as LinkIcon,
   Copy, RefreshCw
@@ -107,8 +107,6 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   };
 
   const fitModeLabel = fitMode === 'contain' ? 'Fit' : fitMode === 'cover' ? 'Fill' : 'Stretch';
-  const fitModeClass =
-    fitMode === 'cover' ? 'object-cover' : fitMode === 'fill' ? 'object-fill' : 'object-contain';
 
   const allSources = currentEp
     ? [{ label: `S${currentEp.season}E${currentEp.number}`, quality: currentEp.quality || 'HD', url: currentEp.url }]
@@ -303,6 +301,7 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
         src={finalUrl}
         autoPlay
         playsInline
+        preload="metadata"
         onClick={() => {
           setShowSpeedMenu(false);
           setShowAudioMenu(false);
@@ -337,7 +336,7 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
           if (t > 2) localStorage.setItem(progressKey, String(t));
         }}
         onEnded={() => localStorage.removeItem(progressKey)}
-        onError={() => setVideoError('Unable to load this video URL. Check format or proxy.')}
+        onError={() => setVideoError('Unable to play this video right now.')}
         className={`w-full h-full cursor-pointer ${
           fitMode === 'cover' ? 'object-cover' : fitMode === 'fill' ? 'object-fill' : 'object-contain'
         }`}
@@ -862,6 +861,20 @@ export default function App() {
     localStorage.setItem('cineplay_proxy', proxyUrl);
   }, [proxyUrl]);
 
+  useEffect(() => {
+    document.title = 'CinePlay — Stream Movies & Shows';
+    const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none"><rect width="40" height="40" rx="10" fill="#0a0a0c"/><path d="M31.5 11.2A14.5 14.5 0 1 0 31.5 28.8" stroke="#E50914" stroke-width="5" stroke-linecap="round"/><path d="M31.5 11.2A14.5 14.5 0 1 0 31.5 28.8" stroke="#0a0a0c" stroke-width="2.2" stroke-dasharray="2 3.2" opacity="0.7"/><path d="M16.5 13.5L28 20L16.5 26.5V13.5Z" fill="#E50914"/></svg>`;
+    const faviconUrl = `data:image/svg+xml,${encodeURIComponent(svgIcon)}`;
+    let link = document.querySelector("link[rel~='icon']");
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'icon';
+      document.head.appendChild(link);
+    }
+    link.type = 'image/svg+xml';
+    link.href = faviconUrl;
+  }, []);
+
   const activeMovies = useMemo(() => movies.filter((m) => m.enabled), [movies]);
   const featuredMovie = activeMovies.find((m) => m.featured) || activeMovies[0];
 
@@ -931,7 +944,7 @@ export default function App() {
 
   const handleUnlockAdmin = (e) => {
     e.preventDefault();
-    if (pinInput === '141995') {
+    if (pinInput === '6808') {
       setAdminUnlocked(true);
       setPinError('');
     } else {
@@ -952,12 +965,42 @@ export default function App() {
                 setFilterGenre('All');
                 setFilterYear('All');
               }}
-              className="flex items-center gap-1.5"
+              className="flex items-center gap-2 group"
             >
-              <span className="w-7 h-7 rounded-lg bg-[#E50914] flex items-center justify-center text-white font-black text-sm">
-                C
+              <svg
+                viewBox="0 0 40 40"
+                className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 drop-shadow-[0_0_10px_rgba(229,9,20,0.45)] transition-transform group-hover:scale-105"
+                fill="none"
+              >
+                <defs>
+                  <linearGradient id="cpRedGrad" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#ff3b46" />
+                    <stop offset="100%" stopColor="#b20710" />
+                  </linearGradient>
+                </defs>
+                <path
+                  d="M31.5 11.2A14.5 14.5 0 1 0 31.5 28.8"
+                  stroke="url(#cpRedGrad)"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M31.5 11.2A14.5 14.5 0 1 0 31.5 28.8"
+                  stroke="#0a0a0c"
+                  strokeWidth="2.2"
+                  strokeDasharray="2 3.2"
+                  strokeLinecap="butt"
+                  opacity="0.7"
+                />
+                <path
+                  d="M16.5 13.5L28 20L16.5 26.5V13.5Z"
+                  fill="url(#cpRedGrad)"
+                />
+              </svg>
+              <span className="text-xl sm:text-2xl font-black tracking-tight">
+                <span className="text-white">Cine</span>
+                <span className="text-[#E50914]">Play</span>
               </span>
-              <span className="text-lg sm:text-xl font-black tracking-tight text-white">CinePlay</span>
             </button>
             <nav className="hidden md:flex items-center gap-1 text-sm font-medium bg-white/5 rounded-full p-1 border border-white/5">
               <button
