@@ -1,4 +1,40 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { initializeApp } from 'firebase/app';
+import {
+  getAuth,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+  updateProfile,
+  onAuthStateChanged,
+  signInWithCustomToken,
+  signInAnonymously
+} from 'firebase/auth';
+import {
+  getFirestore,
+  doc,
+  setDoc,
+  onSnapshot,
+  collection
+} from 'firebase/firestore';
+
+// ==================== FIREBASE INIT ====================
+const firebaseConfig =
+  typeof __firebase_config !== 'undefined'
+    ? JSON.parse(__firebase_config)
+    : {
+        apiKey: 'AIzaSyAEXOaoAq7rGosUXJk9hUchIrZ157TRPoA',
+        authDomain: 'cineplay-app-1ab55.firebaseapp.com',
+        projectId: 'cineplay-app-1ab55',
+        storageBucket: 'cineplay-app-1ab55.firebasestorage.app',
+        messagingSenderId: '641485966355',
+        appId: '1:641485966355:web:50069ed66ac78d198203e6',
+        measurementId: 'G-ZXXLKM4QN4'
+      };
+const fbApp = initializeApp(firebaseConfig);
+const auth = getAuth(fbApp);
+const db = getFirestore(fbApp);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
 
 const Play = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -171,6 +207,12 @@ const RefreshCw = ({ className = 'w-4 h-4' }) => (
     <path d="M8 16H3v5" />
   </svg>
 );
+const UserIcon = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+    <circle cx="12" cy="7" r="4" />
+  </svg>
+);
 
 const LANGUAGES = ['Telugu', 'Tamil', 'Hindi', 'Malayalam', 'Kannada', 'English'];
 const GENRES = ['Action', 'Drama', 'Sci-Fi', 'Thriller', 'Romance', 'Comedy', 'Horror', 'Adventure', 'Crime'];
@@ -184,6 +226,155 @@ const detectFormat = (url = '') => {
   if (clean.endsWith('.mkv')) return 'MKV';
   if (clean.endsWith('.mov') || clean.endsWith('.m4v') || clean.endsWith('.mp4')) return 'MP4';
   return 'DIRECT';
+};
+
+const getRentalKey = (movieId) => `cineplay_rental_${movieId}`;
+
+const getRentalRemainingHours = (movieId) => {
+  try {
+    const expiry = Number(localStorage.getItem(getRentalKey(movieId)) || 0);
+    if (!expiry || Date.now() >= expiry) return 0;
+    return Math.ceil((expiry - Date.now()) / (1000 * 60 * 60));
+  } catch {
+    return 0;
+  }
+};
+
+const AuthModal = ({ onClose, onAuthSuccess }) => {
+  const [mode, setMode] = useState('signup');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !password.trim()) {
+      setError('Please enter email and password.');
+      return;
+    }
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+    if (mode === 'signup' && !name.trim()) {
+      setError('Please enter your name.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      if (mode === 'signup') {
+        const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+        await updateProfile(cred.user, { displayName: name.trim() });
+        const safeUser = { id: cred.user.uid, name: name.trim(), email: cleanEmail };
+        await setDoc(doc(db, 'artifacts', appId, 'users', cred.user.uid, 'profile', 'info'), safeUser, { merge: true });
+        onAuthSuccess(safeUser);
+      } else {
+        const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+        const safeUser = {
+          id: cred.user.uid,
+          name: cred.user.displayName || cleanEmail.split('@')[0],
+          email: cred.user.email || cleanEmail
+        };
+        onAuthSuccess(safeUser);
+      }
+    } catch (err) {
+      if (err.code === 'auth/email-already-in-use') setError('An account with this email already exists.');
+      else if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') setError('Invalid email or password.');
+      else setError(err.message || 'Authentication failed.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-md bg-[#181818] border border-zinc-800 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-5"
+      >
+        <button
+          onClick={onClose}
+          className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-[#E50914] text-white transition"
+        >
+          <X className="w-4 h-4" />
+        </button>
+
+        <div className="space-y-1">
+          <h2 className="text-2xl font-black text-white">
+            {mode === 'signup' ? 'Create Account' : 'Sign In'}
+          </h2>
+          <p className="text-xs text-zinc-400">
+            {mode === 'signup'
+              ? 'Join CinePlay to save your watchlist and rentals.'
+              : 'Welcome back! Log in to your CinePlay account.'}
+          </p>
+        </div>
+
+        <div className="flex p-1 rounded-xl bg-zinc-900 border border-zinc-800">
+          <button
+            type="button"
+            onClick={() => { setMode('signup'); setError(''); }}
+            className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition ${
+              mode === 'signup' ? 'bg-[#E50914] text-white' : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            Sign Up
+          </button>
+          <button
+            type="button"
+            onClick={() => { setMode('login'); setError(''); }}
+            className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition ${
+              mode === 'login' ? 'bg-[#E50914] text-white' : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            Log In
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-3">
+          {mode === 'signup' && (
+            <input
+              type="text"
+              placeholder="Full Name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-[#E50914] text-sm text-white outline-none"
+            />
+          )}
+          <input
+            type="email"
+            placeholder="Email address"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-[#E50914] text-sm text-white outline-none"
+          />
+          <input
+            type="password"
+            placeholder="Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-[#E50914] text-sm text-white outline-none"
+          />
+          {error && <p className="text-xs text-red-400 font-medium">{error}</p>}
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full py-2.5 rounded-xl bg-[#E50914] hover:bg-red-700 disabled:opacity-60 text-white font-bold text-sm transition"
+          >
+            {submitting ? 'Please wait...' : mode === 'signup' ? 'Create Account' : 'Sign In'}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
 };
 
 const SAMPLE_MOVIES = [
@@ -205,6 +396,11 @@ const SAMPLE_MOVIES = [
     cast: '',
     featured: true,
     trending: false,
+    upcoming: false,
+    releaseDate: '',
+    isRentOnly: false,
+    rentPrice: 49,
+    rentHours: 48,
     enabled: true,
     sources: [
       {
@@ -234,6 +430,11 @@ const SAMPLE_MOVIES = [
     cast: '',
     featured: false,
     trending: false,
+    upcoming: false,
+    releaseDate: '',
+    isRentOnly: false,
+    rentPrice: 49,
+    rentHours: 48,
     enabled: true,
     sources: [
       {
@@ -485,26 +686,38 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
           setIsPlaying(false);
           setShowControls(true);
           if (e.currentTarget.currentTime > 2) {
-            localStorage.setItem(progressKey, String(e.currentTarget.currentTime));
+            try {
+              localStorage.setItem(progressKey, String(e.currentTarget.currentTime));
+            } catch {}
           }
         }}
         onLoadedMetadata={(e) => {
           const dur = e.currentTarget.duration || 0;
           setDuration(dur);
-          const saved = parseFloat(localStorage.getItem(progressKey) || '0');
-          if (saved > 2 && (!dur || saved < dur - 5)) {
-            e.currentTarget.currentTime = saved;
-            setCurrentTime(saved);
-          }
+          try {
+            const saved = parseFloat(localStorage.getItem(progressKey) || '0');
+            if (saved > 2 && (!dur || saved < dur - 5)) {
+              e.currentTarget.currentTime = saved;
+              setCurrentTime(saved);
+            }
+          } catch {}
           syncAudioTracks();
         }}
         onCanPlay={syncAudioTracks}
         onTimeUpdate={(e) => {
           const t = e.currentTarget.currentTime || 0;
           setCurrentTime(t);
-          if (t > 2) localStorage.setItem(progressKey, String(t));
+          if (t > 2) {
+            try {
+              localStorage.setItem(progressKey, String(t));
+            } catch {}
+          }
         }}
-        onEnded={() => localStorage.removeItem(progressKey)}
+        onEnded={() => {
+          try {
+            localStorage.removeItem(progressKey);
+          } catch {}
+        }}
         onError={() => setVideoError('Unable to play this video right now.')}
         className={`w-full h-full cursor-pointer ${
           fitMode === 'cover' ? 'object-cover' : fitMode === 'fill' ? 'object-fill' : 'object-contain'
@@ -523,7 +736,6 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
         </div>
       )}
 
-      {/* Netflix-style Pause Info Overlay */}
       {!isPlaying && !isLoading && !videoError && currentTime > 0 && (
         <div
           onClick={() => {
@@ -800,6 +1012,20 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
   const [isPreviewReady, setIsPreviewReady] = useState(false);
   const [previewEnded, setPreviewEnded] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const [rentalHoursLeft, setRentalHoursLeft] = useState(() => getRentalRemainingHours(movie.id));
+  const [showRentConfirm, setShowRentConfirm] = useState(false);
+
+  const isRentLocked = Boolean(movie.isRentOnly) && rentalHoursLeft <= 0;
+
+  const handleConfirmRent = () => {
+    const hours = Number(movie.rentHours) || 48;
+    const expiry = Date.now() + hours * 60 * 60 * 1000;
+    try {
+      localStorage.setItem(getRentalKey(movie.id), String(expiry));
+    } catch {}
+    setRentalHoursLeft(hours);
+    setShowRentConfirm(false);
+  };
 
   const firstEp = movie?.seasons?.[0]?.episodes?.[0]
     ? { ...movie.seasons[0].episodes[0], season: movie.seasons[0].number }
@@ -940,17 +1166,59 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
               )}
             </div>
             {(movie.sources?.length > 0 || movie.seasons?.[0]?.episodes?.[0]) && (
-              <button
-                onClick={() => onPlay(movie, firstEp)}
-                className="inline-flex items-center justify-center gap-2 px-7 py-2.5 rounded bg-white hover:bg-white/85 text-black font-bold transition shadow-lg"
-              >
-                <Play className="w-5 h-5 fill-current" /> {hasResume ? 'Resume' : 'Play'}
-              </button>
+              isRentLocked ? (
+                <button
+                  onClick={() => setShowRentConfirm(true)}
+                  className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded bg-amber-400 hover:bg-amber-300 text-black font-bold transition shadow-lg shrink-0"
+                >
+                  Rent for ₹{movie.rentPrice || 49} ({movie.rentHours || 48}h)
+                </button>
+              ) : (
+                <button
+                  onClick={() => onPlay(movie, firstEp)}
+                  className="inline-flex items-center justify-center gap-2 px-7 py-2.5 rounded bg-white hover:bg-white/85 text-black font-bold transition shadow-lg shrink-0"
+                >
+                  <Play className="w-5 h-5 fill-current" /> {hasResume ? 'Resume' : 'Play'}
+                </button>
+              )
             )}
           </div>
         </div>
 
         <div className="p-5 sm:p-6 space-y-5">
+          {movie.isRentOnly && !isRentLocked && (
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold">
+              <Check className="w-4 h-4" /> Rented · {rentalHoursLeft}h remaining to watch
+            </div>
+          )}
+
+          {showRentConfirm && isRentLocked && (
+            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-400/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold text-amber-300">
+                  Rent &ldquo;{movie.title}&rdquo; for ₹{movie.rentPrice || 49}
+                </p>
+                <p className="text-xs text-zinc-300">
+                  Test mode: Unlock instantly for {movie.rentHours || 48} hours (no real payment).
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => setShowRentConfirm(false)}
+                  className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleConfirmRent}
+                  className="px-4 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-xs text-black font-bold"
+                >
+                  Pay &amp; Unlock
+                </button>
+              </div>
+            </div>
+          )}
+
           <p className="text-zinc-200 text-sm sm:text-base leading-relaxed">{movie.description}</p>
           {movie.cast && (
             <p className="text-xs sm:text-sm text-zinc-400">
@@ -1191,7 +1459,19 @@ const MovieCard = ({ movie, idx, total, ranked, onSelect }) => {
               {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
             </button>
           )}
-          {movie.upcoming ? (
+          {movie.isRentOnly ? (
+            <div
+              className={`absolute top-2 right-2 px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wide ${
+                getRentalRemainingHours(movie.id) > 0
+                  ? 'bg-emerald-400 text-black'
+                  : 'bg-amber-400 text-black'
+              }`}
+            >
+              {getRentalRemainingHours(movie.id) > 0
+                ? 'Rented'
+                : `Rent ₹${movie.rentPrice || 49}`}
+            </div>
+          ) : movie.upcoming ? (
             <div className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-amber-400 text-black text-[9px] font-bold tracking-wide">
               {movie.releaseDate || 'Coming Soon'}
             </div>
@@ -1254,7 +1534,7 @@ const MovieRow = ({ title, movies, onSelect, iconType, ranked = false }) => {
         {iconType === 'tv' && <Tv className="w-4 h-4 text-[#E50914]" />}
         {title}
       </h2>
-      <div className="flex gap-3 sm:gap-4 overflow-x-auto pt-28 pb-24 -mt-16 px-10 -mx-10 scrollbar-thin">
+      <div className="flex gap-3 sm:gap-4 overflow-x-auto pt-20 pb-8 -mt-12 px-10 -mx-10 scrollbar-thin">
         {movies.map((m, idx) => (
           <MovieCard
             key={m.id}
@@ -1300,6 +1580,68 @@ export default function App() {
   const [copiedMsg, setCopiedMsg] = useState('');
   const [selectedMovie, setSelectedMovie] = useState(null);
   const [playingData, setPlayingData] = useState(null);
+  const [fbUser, setFbUser] = useState(null);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
+
+  // One-time Firebase Auth initialization
+  useEffect(() => {
+    const initAuth = async () => {
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else if (!auth.currentUser) {
+          await signInAnonymously(auth);
+        }
+      } catch (err) {
+        console.error('Auth init error:', err);
+      }
+    };
+    initAuth();
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setFbUser(user);
+      if (user && !user.isAnonymous) {
+        setCurrentUser({
+          id: user.uid,
+          name: user.displayName || (user.email ? user.email.split('@')[0] : 'User'),
+          email: user.email || ''
+        });
+      } else {
+        setCurrentUser(null);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Sync user's cloud rentals to local cache whenever authenticated
+  useEffect(() => {
+    if (!fbUser || fbUser.isAnonymous) return;
+    const rentalsRef = collection(db, 'artifacts', appId, 'users', fbUser.uid, 'rentals');
+    const unsubscribe = onSnapshot(
+      rentalsRef,
+      (snapshot) => {
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          if (data?.expiry) {
+            try {
+              localStorage.setItem(getRentalKey(docSnap.id), String(data.expiry));
+            } catch {}
+          }
+        });
+      },
+      (err) => console.error('Rentals listener error:', err)
+    );
+    return () => unsubscribe();
+  }, [fbUser]);
+
+  const handleLogout = async () => {
+    try {
+      await signOut(auth);
+    } catch {}
+    setCurrentUser(null);
+    setShowProfileMenu(false);
+  };
 
   const heroSectionRef = useRef(null);
   const heroVideoRef = useRef(null);
@@ -1333,6 +1675,9 @@ export default function App() {
     trending: false,
     upcoming: false,
     releaseDate: '',
+    isRentOnly: false,
+    rentPrice: 49,
+    rentHours: 48,
     enabled: true,
     sources: [{ label: 'Direct HD', quality: '1080p', url: '' }],
     subtitles: [],
@@ -1523,7 +1868,9 @@ export default function App() {
   };
 
   const handleResetCatalog = () => {
-    localStorage.removeItem('cineplay_movies');
+    try {
+      localStorage.removeItem('cineplay_movies');
+    } catch {}
     setMovies(SAMPLE_MOVIES);
   };
 
@@ -1654,6 +2001,40 @@ export default function App() {
                 className="w-full pl-9 pr-4 py-1.5 rounded-full bg-white/5 border border-white/10 focus:border-white/40 text-sm text-white placeholder-zinc-400 outline-none transition"
               />
             </div>
+            {currentUser ? (
+              <div className="relative">
+                <button
+                  onClick={() => setShowProfileMenu((prev) => !prev)}
+                  className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-semibold flex items-center gap-2 transition"
+                >
+                  <span className="w-6 h-6 rounded-full bg-[#E50914] text-white text-xs font-bold flex items-center justify-center uppercase">
+                    {currentUser.name?.charAt(0) || 'U'}
+                  </span>
+                  <span className="hidden sm:inline max-w-[100px] truncate">{currentUser.name}</span>
+                </button>
+                {showProfileMenu && (
+                  <div className="absolute right-0 mt-2 w-60 bg-[#181818] border border-zinc-800 rounded-2xl p-3 shadow-2xl z-40 space-y-2">
+                    <div className="px-2 py-1 border-b border-zinc-800">
+                      <p className="text-sm font-bold text-white truncate">{currentUser.name}</p>
+                      <p className="text-[11px] text-zinc-400 truncate">{currentUser.email}</p>
+                    </div>
+                    <button
+                      onClick={handleLogout}
+                      className="w-full px-3 py-2 rounded-xl bg-white/5 hover:bg-red-950/70 text-red-400 text-xs font-semibold flex items-center gap-2 transition"
+                    >
+                      <LogOut className="w-3.5 h-3.5" /> Sign Out
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                onClick={() => setShowAuthModal(true)}
+                className="px-3.5 py-1.5 rounded-full bg-white hover:bg-zinc-200 text-black text-xs sm:text-sm font-bold flex items-center gap-1.5 transition"
+              >
+                <UserIcon className="w-4 h-4" /> Sign In
+              </button>
+            )}
             <button
               onClick={() => setView('admin')}
               className={`px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition ${
@@ -2079,6 +2460,28 @@ export default function App() {
                     onChange={(e) => setForm({ ...form, releaseDate: e.target.value })}
                     className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white"
                   />
+                  {form.isRentOnly && (
+                    <>
+                      <input
+                        type="number"
+                        min="1"
+                        placeholder="Rent Price (₹)"
+                        title="Rent Price in ₹"
+                        value={form.rentPrice ?? 49}
+                        onChange={(e) => setForm({ ...form, rentPrice: Number(e.target.value) || 0 })}
+                        className="px-3 py-2 rounded-lg bg-zinc-900 border border-amber-500/40 text-sm text-amber-300"
+                      />
+                      <input
+                        type="number"
+                        min="1"
+                        placeholder="Validity (Hours)"
+                        title="Rental validity in hours"
+                        value={form.rentHours ?? 48}
+                        onChange={(e) => setForm({ ...form, rentHours: Number(e.target.value) || 48 })}
+                        className="px-3 py-2 rounded-lg bg-zinc-900 border border-amber-500/40 text-sm text-amber-300"
+                      />
+                    </>
+                  )}
                 </div>
                 <textarea
                   placeholder="Description"
@@ -2176,6 +2579,15 @@ export default function App() {
                     />{' '}
                     Upcoming
                   </label>
+                  <label className="flex items-center gap-2 cursor-pointer text-amber-300 font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(form.isRentOnly)}
+                      onChange={(e) => setForm({ ...form, isRentOnly: e.target.checked })}
+                      className="accent-amber-400"
+                    />{' '}
+                    Rent Only
+                  </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
@@ -2226,13 +2638,14 @@ export default function App() {
                           <p className="text-sm font-semibold text-white truncate">{m.title}</p>
                           <p className="text-xs text-zinc-400">
                             {m.year} • {m.language} • {m.genre} • {m.rating} ★
+                            {m.isRentOnly ? ` • Rent ₹${m.rentPrice || 49}` : ''}
                           </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         <button
                           onClick={() => {
-                            setForm(m);
+                            setForm({ ...emptyForm, ...m });
                             setEditingId(m.id);
                             window.scrollTo({ top: 0, behavior: 'smooth' });
                           }}
@@ -2277,6 +2690,15 @@ export default function App() {
           initialEpisode={playingData.episode}
           proxyUrl={proxyUrl}
           onClose={() => setPlayingData(null)}
+        />
+      )}
+      {showAuthModal && (
+        <AuthModal
+          onClose={() => setShowAuthModal(false)}
+          onAuthSuccess={(user) => {
+            setCurrentUser(user);
+            setShowAuthModal(false);
+          }}
         />
       )}
     </div>
