@@ -103,6 +103,46 @@ const fbGetFirestoreDoc = async (docPath, idToken) => {
   return out;
 };
 
+const getProgressDocPath = (uid, progressKey) =>
+  `artifacts/${appId}/users/${encodeURIComponent(uid)}/progress/${encodeURIComponent(progressKey)}`;
+
+const fbSaveProgress = async (uid, idToken, progressKey, timeSec, durationSec = 0) => {
+  if (!uid || !progressKey) return;
+  await fbSetFirestoreDoc(
+    getProgressDocPath(uid, progressKey),
+    {
+      progressKey,
+      time: Number(timeSec) || 0,
+      duration: Number(durationSec) || 0,
+      updatedAt: Date.now()
+    },
+    idToken
+  );
+};
+
+const fbGetProgress = async (uid, idToken, progressKey) => {
+  if (!uid || !progressKey) return 0;
+  const doc = await fbGetFirestoreDoc(getProgressDocPath(uid, progressKey), idToken);
+  return Number(doc?.time || 0);
+};
+
+const fbListProgress = async (uid, idToken) => {
+  if (!uid) return [];
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId
+  )}/databases/(default)/documents/artifacts/${encodeURIComponent(appId)}/users/${encodeURIComponent(uid)}/progress`;
+  const res = await fetch(url, {
+    headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
+  });
+  if (!res.ok) return [];
+  const data = await res.json();
+  return (data.documents || []).map((d) => {
+    const key = d.name.split('/').pop();
+    const time = Number(d.fields?.time?.doubleValue ?? d.fields?.time?.integerValue ?? 0);
+    return { key, time };
+  });
+};
+
 const safeText = (v) => {
   if (v === null || v === undefined) return '';
   if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return String(v);
@@ -256,13 +296,6 @@ const Calendar = ({ className = 'w-4 h-4' }) => (
     <line x1="16" x2="16" y1="2" y2="6" />
     <line x1="8" x2="8" y1="2" y2="6" />
     <line x1="3" x2="21" y1="10" y2="10" />
-  </svg>
-);
-const Globe = ({ className = 'w-4 h-4' }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-    <circle cx="12" cy="12" r="10" />
-    <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
-    <path d="M2 12h20" />
   </svg>
 );
 const LinkIcon = ({ className = 'w-4 h-4' }) => (
@@ -596,10 +629,11 @@ const SAMPLE_MOVIES = [
   }
 ];
 
-const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
+const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl, currentUser }) => {
   const videoRef = useRef(null);
   const containerRef = useRef(null);
   const hideTimerRef = useRef(null);
+  const lastSyncRef = useRef(0);
   const [currentEp] = useState(initialEpisode || null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -608,12 +642,7 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(1);
   const [isMuted, setIsMuted] = useState(false);
-  const [playbackRate, setPlaybackRate] = useState(1);
-  const [showSpeedMenu, setShowSpeedMenu] = useState(false);
-  const [audioTracks, setAudioTracks] = useState([]);
-  const [activeAudioIdx, setActiveAudioIdx] = useState(0);
-  const [showAudioMenu, setShowAudioMenu] = useState(false);
-  const [activeSourceIdx, setActiveSourceIdx] = useState(0);
+  const [activeSourceIdx] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [fitMode, setFitMode] = useState('contain');
@@ -637,6 +666,22 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   const progressKey = `cineplay_progress_${movie.id}_${
     currentEp ? `s${currentEp.season}e${currentEp.number}` : 'main'
   }`;
+
+  const persistProgress = (timeSec, durationSec = 0, forceCloud = false) => {
+    const safeTime = Number(timeSec) || 0;
+    if (safeTime <= 2) return;
+    try {
+      localStorage.setItem(progressKey, String(safeTime));
+    } catch {}
+    const session = getSavedSession();
+    const uid = safeText(currentUser?.id || session?.id);
+    const token = safeText(session?.idToken);
+    if (!uid) return;
+    const now = Date.now();
+    if (!forceCloud && now - lastSyncRef.current < 5000) return;
+    lastSyncRef.current = now;
+    fbSaveProgress(uid, token, progressKey, safeTime, durationSec);
+  };
 
   const fmtTime = (sec) => {
     if (!sec || isNaN(sec) || sec < 0) return '0:00';
@@ -681,36 +726,6 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
       videoRef.current.volume = val;
       videoRef.current.muted = val === 0;
     }
-    handleMouseMove();
-  };
-
-  const handleSpeedChange = (rate) => {
-    setPlaybackRate(rate);
-    if (videoRef.current) videoRef.current.playbackRate = rate;
-    setShowSpeedMenu(false);
-    handleMouseMove();
-  };
-
-  const syncAudioTracks = () => {
-    const v = videoRef.current;
-    if (!v || !v.audioTracks || v.audioTracks.length === 0) return;
-    const tracks = Array.from(v.audioTracks).map((t, idx) => ({
-      id: idx,
-      label: t.label || t.language || `Audio ${idx + 1}`
-    }));
-    setAudioTracks(tracks);
-    const enabledIdx = Array.from(v.audioTracks).findIndex((t) => t.enabled);
-    setActiveAudioIdx(enabledIdx >= 0 ? enabledIdx : 0);
-  };
-
-  const handleSelectAudioTrack = (idx) => {
-    setActiveAudioIdx(idx);
-    if (videoRef.current?.audioTracks) {
-      Array.from(videoRef.current.audioTracks).forEach((t, i) => {
-        t.enabled = i === idx;
-      });
-    }
-    setShowAudioMenu(false);
     handleMouseMove();
   };
 
@@ -806,11 +821,7 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
         autoPlay
         playsInline
         preload="metadata"
-        onClick={() => {
-          setShowSpeedMenu(false);
-          setShowAudioMenu(false);
-          handleMouseMove();
-        }}
+        onClick={() => handleMouseMove()}
         onPlay={() => {
           setIsPlaying(true);
           setIsLoading(false);
@@ -819,32 +830,40 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
         onPause={(e) => {
           setIsPlaying(false);
           setShowControls(true);
-          if (e.currentTarget.currentTime > 2) {
-            try { localStorage.setItem(progressKey, String(e.currentTarget.currentTime)); } catch {}
+          persistProgress(e.currentTarget.currentTime, e.currentTarget.duration || 0, true);
+        }}
+        onLoadedMetadata={async (e) => {
+          const vid = e.currentTarget;
+          const dur = vid.duration || 0;
+          setDuration(dur);
+          let saved = 0;
+          try {
+            saved = parseFloat(localStorage.getItem(progressKey) || '0');
+          } catch {}
+          const session = getSavedSession();
+          const uid = safeText(currentUser?.id || session?.id);
+          const token = safeText(session?.idToken);
+          if (uid) {
+            const cloudTime = await fbGetProgress(uid, token, progressKey).catch(() => 0);
+            if (cloudTime > saved) saved = cloudTime;
+          }
+          if (saved > 2 && (!dur || saved < dur - 5)) {
+            vid.currentTime = saved;
+            setCurrentTime(saved);
           }
         }}
-        onLoadedMetadata={(e) => {
-          const dur = e.currentTarget.duration || 0;
-          setDuration(dur);
-          try {
-            const saved = parseFloat(localStorage.getItem(progressKey) || '0');
-            if (saved > 2 && (!dur || saved < dur - 5)) {
-              e.currentTarget.currentTime = saved;
-              setCurrentTime(saved);
-            }
-          } catch {}
-          syncAudioTracks();
-        }}
-        onCanPlay={syncAudioTracks}
         onTimeUpdate={(e) => {
           const t = e.currentTarget.currentTime || 0;
+          const dur = e.currentTarget.duration || 0;
           setCurrentTime(t);
-          if (t > 2) {
-            try { localStorage.setItem(progressKey, String(t)); } catch {}
-          }
+          persistProgress(t, dur, false);
         }}
         onEnded={() => {
           try { localStorage.removeItem(progressKey); } catch {}
+          const session = getSavedSession();
+          const uid = safeText(currentUser?.id || session?.id);
+          const token = safeText(session?.idToken);
+          if (uid) fbSaveProgress(uid, token, progressKey, 0, duration || 0);
         }}
         onError={() => setVideoError('Unable to play this video right now.')}
         className={`w-full h-full cursor-pointer ${
@@ -959,7 +978,7 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl }) => {
   );
 };
 
-const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPlay }) => {
+const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPlay, currentUser }) => {
   const previewRef = useRef(null);
   const startOffsetRef = useRef(0);
   const [isPreviewReady, setIsPreviewReady] = useState(false);
@@ -986,14 +1005,34 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
   const progressKey = `cineplay_progress_${movie.id}_${
     firstEp ? `s${firstEp.season}e${firstEp.number}` : 'main'
   }`;
-  const savedProgress = (() => {
+  const [savedProgress, setSavedProgress] = useState(() => {
     try {
       return parseFloat(localStorage.getItem(progressKey) || '0');
     } catch {
       return 0;
     }
-  })();
+  });
   const hasResume = savedProgress > 2;
+
+  useEffect(() => {
+    const session = getSavedSession();
+    const uid = safeText(currentUser?.id || session?.id);
+    const token = safeText(session?.idToken);
+    if (!uid) return;
+    let cancelled = false;
+    fbGetProgress(uid, token, progressKey)
+      .then((cloudTime) => {
+        if (cancelled || !cloudTime || cloudTime <= 2) return;
+        setSavedProgress((prev) => Math.max(prev, cloudTime));
+        try {
+          localStorage.setItem(progressKey, String(cloudTime));
+        } catch {}
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.id, progressKey]);
 
   const previewUrl =
     movie?.sources?.[0]?.url ||
@@ -1600,6 +1639,20 @@ export default function App() {
       })
       .catch((err) => console.error('Rentals sync error:', err));
 
+    fbListProgress(uid, token)
+      .then((rows) => {
+        if (cancelled) return;
+        rows.forEach(({ key, time }) => {
+          if (key && time > 2) {
+            try {
+              const existing = parseFloat(localStorage.getItem(key) || '0');
+              if (time > existing) localStorage.setItem(key, String(time));
+            } catch {}
+          }
+        });
+      })
+      .catch((err) => console.error('Progress sync error:', err));
+
     const syncProfile = async () => {
       try {
         const remote = await fbGetFirestoreDoc(
@@ -1976,7 +2029,7 @@ export default function App() {
               className={`px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition ${
                 testUnlocked ? 'bg-amber-400 text-black' : 'bg-white/10 hover:bg-white/20 text-amber-300'
               }`}
-              title="Test User UI with PIN 6808"
+              title="Test User UI"
             >
               {testUnlocked ? 'Test: ON' : 'Test'}
             </button>
@@ -2475,6 +2528,7 @@ export default function App() {
           key={selectedMovie.id}
           movie={selectedMovie}
           allMovies={activeMovies}
+          currentUser={currentUser}
           onSelectMovie={setSelectedMovie}
           onClose={() => setSelectedMovie(null)}
           onPlay={(movie, ep) => { setSelectedMovie(null); setPlayingData({ movie, episode: ep }); }}
@@ -2485,6 +2539,7 @@ export default function App() {
           movie={playingData.movie}
           initialEpisode={playingData.episode}
           proxyUrl={proxyUrl}
+          currentUser={currentUser}
           onClose={() => setPlayingData(null)}
         />
       )}
@@ -2520,7 +2575,7 @@ export default function App() {
           >
             <Shield className="w-9 h-9 text-amber-400 mx-auto" />
             <h2 className="text-lg font-bold text-white">Test User Interface</h2>
-            <p className="text-xs text-zinc-400">Enter PIN 6808 to preview Home without login</p>
+            <p className="text-xs text-zinc-400">Enter PIN to preview Home without login</p>
             <input
               type="password"
               value={testPinInput}
