@@ -1,24 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { initializeApp } from 'firebase/app';
-import {
-  getAuth,
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  signOut,
-  updateProfile,
-  onAuthStateChanged,
-  signInWithCustomToken,
-  signInAnonymously
-} from 'firebase/auth';
-import {
-  getFirestore,
-  doc,
-  setDoc,
-  onSnapshot,
-  collection
-} from 'firebase/firestore';
 
-// ==================== FIREBASE INIT ====================
+// ==================== FIREBASE CONFIG (REST - NO BUNDLER PKG NEEDED) ====================
 const firebaseConfig =
   typeof __firebase_config !== 'undefined'
     ? JSON.parse(__firebase_config)
@@ -31,10 +13,75 @@ const firebaseConfig =
         appId: '1:641485966355:web:50069ed66ac78d198203e6',
         measurementId: 'G-ZXXLKM4QN4'
       };
-const fbApp = initializeApp(firebaseConfig);
-const auth = getAuth(fbApp);
-const db = getFirestore(fbApp);
 const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+const AUTH_SESSION_KEY = 'cineplay_fb_session';
+
+const getSavedSession = () => {
+  try {
+    return JSON.parse(localStorage.getItem(AUTH_SESSION_KEY) || 'null');
+  } catch {
+    return null;
+  }
+};
+
+const saveSession = (session) => {
+  try {
+    if (session) localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
+    else localStorage.removeItem(AUTH_SESSION_KEY);
+  } catch {}
+};
+
+const fbAuthRequest = async (endpoint, payload) => {
+  const res = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/${endpoint}?key=${encodeURIComponent(firebaseConfig.apiKey)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }
+  );
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.error?.message || 'AUTHENTICATION_FAILED');
+  }
+  return data;
+};
+
+const fbSetFirestoreDoc = async (docPath, fieldsObj, idToken) => {
+  const toValue = (v) => {
+    if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+    if (typeof v === 'boolean') return { booleanValue: v };
+    return { stringValue: String(v ?? '') };
+  };
+  const fields = Object.fromEntries(Object.entries(fieldsObj).map(([k, v]) => [k, toValue(v)]));
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId
+  )}/databases/(default)/documents/${docPath}`;
+  await fetch(url, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(idToken ? { Authorization: `Bearer ${idToken}` } : {})
+    },
+    body: JSON.stringify({ fields })
+  }).catch(() => {});
+};
+
+const fbListRentals = async (uid, idToken) => {
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId
+  )}/databases/(default)/documents/artifacts/${encodeURIComponent(appId)}/users/${encodeURIComponent(uid)}/rentals`;
+  const res = await fetch(url, {
+    headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
+  });
+  if (!res.ok) return [];
+  const data = await res.json();
+  return (data.documents || []).map((d) => {
+    const id = d.name.split('/').pop();
+    const expiry = Number(d.fields?.expiry?.integerValue || d.fields?.expiry?.doubleValue || 0);
+    return { id, expiry };
+  });
+};
 
 const Play = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -268,24 +315,44 @@ const AuthModal = ({ onClose, onAuthSuccess }) => {
     setSubmitting(true);
     try {
       if (mode === 'signup') {
-        const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
-        await updateProfile(cred.user, { displayName: name.trim() });
-        const safeUser = { id: cred.user.uid, name: name.trim(), email: cleanEmail };
-        await setDoc(doc(db, 'artifacts', appId, 'users', cred.user.uid, 'profile', 'info'), safeUser, { merge: true });
+        const data = await fbAuthRequest('accounts:signUp', {
+          email: cleanEmail,
+          password,
+          returnSecureToken: true
+        });
+        await fbAuthRequest('accounts:update', {
+          idToken: data.idToken,
+          displayName: name.trim(),
+          returnSecureToken: true
+        }).catch(() => {});
+        const safeUser = { id: data.localId, name: name.trim(), email: cleanEmail };
+        saveSession({ ...safeUser, idToken: data.idToken, refreshToken: data.refreshToken });
+        await fbSetFirestoreDoc(
+          `artifacts/${appId}/users/${data.localId}/profile/info`,
+          safeUser,
+          data.idToken
+        );
         onAuthSuccess(safeUser);
       } else {
-        const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+        const data = await fbAuthRequest('accounts:signInWithPassword', {
+          email: cleanEmail,
+          password,
+          returnSecureToken: true
+        });
         const safeUser = {
-          id: cred.user.uid,
-          name: cred.user.displayName || cleanEmail.split('@')[0],
-          email: cred.user.email || cleanEmail
+          id: data.localId,
+          name: data.displayName || cleanEmail.split('@')[0],
+          email: data.email || cleanEmail
         };
+        saveSession({ ...safeUser, idToken: data.idToken, refreshToken: data.refreshToken });
         onAuthSuccess(safeUser);
       }
     } catch (err) {
-      if (err.code === 'auth/email-already-in-use') setError('An account with this email already exists.');
-      else if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') setError('Invalid email or password.');
-      else setError(err.message || 'Authentication failed.');
+      const msg = String(err?.message || '');
+      if (msg.includes('EMAIL_EXISTS')) setError('An account with this email already exists.');
+      else if (msg.includes('INVALID_LOGIN_CREDENTIALS') || msg.includes('INVALID_PASSWORD') || msg.includes('EMAIL_NOT_FOUND')) {
+        setError('Invalid email or password.');
+      } else setError(msg || 'Authentication failed.');
     } finally {
       setSubmitting(false);
     }
@@ -1580,65 +1647,38 @@ export default function App() {
   const [copiedMsg, setCopiedMsg] = useState('');
   const [selectedMovie, setSelectedMovie] = useState(null);
   const [playingData, setPlayingData] = useState(null);
-  const [fbUser, setFbUser] = useState(null);
-  const [currentUser, setCurrentUser] = useState(null);
+  const [fbUser, setFbUser] = useState(() => getSavedSession());
+  const [currentUser, setCurrentUser] = useState(() => {
+    const s = getSavedSession();
+    return s ? { id: s.id, name: s.name, email: s.email } : null;
+  });
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
 
-  // One-time Firebase Auth initialization
-  useEffect(() => {
-    const initAuth = async () => {
-      try {
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else if (!auth.currentUser) {
-          await signInAnonymously(auth);
-        }
-      } catch (err) {
-        console.error('Auth init error:', err);
-      }
-    };
-    initAuth();
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setFbUser(user);
-      if (user && !user.isAnonymous) {
-        setCurrentUser({
-          id: user.uid,
-          name: user.displayName || (user.email ? user.email.split('@')[0] : 'User'),
-          email: user.email || ''
-        });
-      } else {
-        setCurrentUser(null);
-      }
-    });
-    return () => unsubscribe();
-  }, []);
-
   // Sync user's cloud rentals to local cache whenever authenticated
   useEffect(() => {
-    if (!fbUser || fbUser.isAnonymous) return;
-    const rentalsRef = collection(db, 'artifacts', appId, 'users', fbUser.uid, 'rentals');
-    const unsubscribe = onSnapshot(
-      rentalsRef,
-      (snapshot) => {
-        snapshot.forEach((docSnap) => {
-          const data = docSnap.data();
-          if (data?.expiry) {
+    if (!fbUser?.id) return;
+    let cancelled = false;
+    fbListRentals(fbUser.id, fbUser.idToken)
+      .then((rows) => {
+        if (cancelled) return;
+        rows.forEach(({ id, expiry }) => {
+          if (expiry) {
             try {
-              localStorage.setItem(getRentalKey(docSnap.id), String(data.expiry));
+              localStorage.setItem(getRentalKey(id), String(expiry));
             } catch {}
           }
         });
-      },
-      (err) => console.error('Rentals listener error:', err)
-    );
-    return () => unsubscribe();
+      })
+      .catch((err) => console.error('Rentals sync error:', err));
+    return () => {
+      cancelled = true;
+    };
   }, [fbUser]);
 
   const handleLogout = async () => {
-    try {
-      await signOut(auth);
-    } catch {}
+    saveSession(null);
+    setFbUser(null);
     setCurrentUser(null);
     setShowProfileMenu(false);
   };
@@ -2696,6 +2736,7 @@ export default function App() {
         <AuthModal
           onClose={() => setShowAuthModal(false)}
           onAuthSuccess={(user) => {
+            setFbUser(getSavedSession());
             setCurrentUser(user);
             setShowAuthModal(false);
           }}
