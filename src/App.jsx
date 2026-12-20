@@ -2273,6 +2273,14 @@ export default function App() {
 
   useEffect(() => {
     document.title = 'CinePlay — Stream Movies & Shows';
+    const checkHash = () => {
+      if (window.location.hash === '#admin') {
+        setView('admin');
+      }
+    };
+    checkHash();
+    window.addEventListener('hashchange', checkHash);
+    return () => window.removeEventListener('hashchange', checkHash);
   }, []);
 
   const activeMovies = useMemo(() => movies.filter((m) => m.enabled !== false), [movies]);
@@ -2564,6 +2572,9 @@ export default function App() {
             <button
               onClick={() => {
                 setView('home');
+                if (window.location.hash === '#admin') {
+                  window.history.replaceState(null, '', window.location.pathname + window.location.search);
+                }
                 setSearchQuery('');
                 setFilterLang('All');
                 setFilterGenre('All');
@@ -2722,33 +2733,6 @@ export default function App() {
                 <UserIcon className="w-4 h-4" /> Sign In
               </button>
             )}
-
-            <button
-              onClick={() => {
-                if (testUnlocked) {
-                  setTestUnlocked(false);
-                  return;
-                }
-                setTestPinInput('');
-                setTestPinError('');
-                setShowTestPinModal(true);
-              }}
-              className={`px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition ${
-                testUnlocked ? 'bg-amber-400 text-black' : 'bg-white/10 hover:bg-white/20 text-amber-300'
-              }`}
-              title="Test User UI"
-            >
-              {testUnlocked ? 'Test: ON' : 'Test'}
-            </button>
-
-            <button
-              onClick={() => setView('admin')}
-              className={`px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition ${
-                view === 'admin' ? 'bg-[#E50914] text-white' : 'bg-white/10 hover:bg-white/20 text-white'
-              }`}
-            >
-              <Shield className="w-4 h-4" /> Admin
-            </button>
           </div>
         </div>
       </header>
