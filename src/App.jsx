@@ -294,6 +294,7 @@ const fbListMoviesCatalog = async (idToken) => {
       isFree: Boolean(f.isFree?.booleanValue ?? parsed?.isFree ?? false),
       rentPrice: Number(f.rentPrice?.integerValue ?? f.rentPrice?.doubleValue ?? parsed?.rentPrice ?? 49),
       rentHours: Number(f.rentHours?.integerValue ?? f.rentHours?.doubleValue ?? parsed?.rentHours ?? 48),
+      sortOrder: Number(f.sortOrder?.integerValue ?? f.sortOrder?.doubleValue ?? parsed?.sortOrder ?? 9999),
       enabled: f.enabled?.booleanValue ?? parsed?.enabled ?? true,
       updatedAt: Number(f.updatedAt?.integerValue ?? f.updatedAt?.doubleValue ?? parsed?.updatedAt ?? 0)
     };
@@ -303,6 +304,7 @@ const fbListMoviesCatalog = async (idToken) => {
 const fbSaveMovieCatalogDoc = async (movie, idToken) => {
   const payload = {
     ...movie,
+    sortOrder: Number(movie.sortOrder ?? 9999),
     updatedAt: Date.now()
   };
   return fbSetFirestoreDoc(
@@ -322,6 +324,7 @@ const fbSaveMovieCatalogDoc = async (movie, idToken) => {
       isFree: Boolean(payload.isFree),
       rentPrice: Number(payload.rentPrice) || 49,
       rentHours: Number(payload.rentHours) || 48,
+      sortOrder: payload.sortOrder,
       enabled: payload.enabled !== false,
       payloadJson: JSON.stringify(payload),
       updatedAt: payload.updatedAt
@@ -2041,7 +2044,12 @@ export default function App() {
       const token = safeText(session?.idToken);
       const remoteList = await fbListMoviesCatalog(token).catch(() => null);
       if (cancelled || !Array.isArray(remoteList) || remoteList.length === 0) return;
-      remoteList.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      remoteList.sort((a, b) => {
+        const orderA = Number(a.sortOrder ?? 9999);
+        const orderB = Number(b.sortOrder ?? 9999);
+        if (orderA !== orderB) return orderA - orderB;
+        return (b.updatedAt || 0) - (a.updatedAt || 0);
+      });
       setMovies((prev) => {
         if (JSON.stringify(prev) === JSON.stringify(remoteList)) return prev;
         return remoteList;
@@ -2139,6 +2147,9 @@ export default function App() {
     e.preventDefault();
     if (!form.title.trim()) return;
     const cleanSources = form.sources.filter((s) => s.url.trim());
+    const nextSortOrder = editingId
+      ? Number(form.sortOrder ?? 9999)
+      : movies.reduce((max, m) => Math.max(max, Number(m.sortOrder ?? 0)), -1) + 1;
     const payload = {
       ...form,
       id: editingId || `m_${Date.now()}`,
@@ -2146,10 +2157,11 @@ export default function App() {
       rating: Number(form.rating) || 8.0,
       rentPrice: Number(form.rentPrice) || 49,
       rentHours: Number(form.rentHours) || 48,
+      sortOrder: nextSortOrder,
       sources: cleanSources
     };
     if (editingId) setMovies((prev) => prev.map((m) => (m.id === editingId ? payload : m)));
-    else setMovies((prev) => [payload, ...prev]);
+    else setMovies((prev) => [...prev, payload]);
     const session = getSavedSession();
     setMovieSaveMsg('Saving to Firebase...');
     const ok = await fbSaveMovieCatalogDoc(payload, safeText(session?.idToken));
@@ -2157,6 +2169,25 @@ export default function App() {
     setTimeout(() => setMovieSaveMsg(''), 3500);
     setForm(emptyForm);
     setEditingId(null);
+  };
+
+  const handleMoveMovie = async (index, direction) => {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= movies.length) return;
+    const updated = [...movies];
+    const [moved] = updated.splice(index, 1);
+    updated.splice(targetIndex, 0, moved);
+    const reindexed = updated.map((m, idx) => ({ ...m, sortOrder: idx }));
+    setMovies(reindexed);
+    const session = getSavedSession();
+    const token = safeText(session?.idToken);
+    setMovieSaveMsg('Updating order in Firebase...');
+    await Promise.all([
+      fbSaveMovieCatalogDoc(reindexed[index], token),
+      fbSaveMovieCatalogDoc(reindexed[targetIndex], token)
+    ]);
+    setMovieSaveMsg('Order saved to Firebase!');
+    setTimeout(() => setMovieSaveMsg(''), 2500);
   };
 
   const handleDeleteMovie = (id) => {
@@ -2941,9 +2972,12 @@ export default function App() {
                   </form>
 
                   <div className="bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden divide-y divide-zinc-900">
-                    {movies.map((m) => (
+                    {movies.map((m, idx) => (
                       <div key={m.id} className="p-4 flex items-center justify-between gap-4">
                         <div className="flex items-center gap-3 min-w-0">
+                          <span className="text-xs font-mono text-zinc-500 w-5 text-center shrink-0">
+                            {idx + 1}
+                          </span>
                           <img src={m.backdrop || m.poster} alt={m.title} className="w-16 h-10 rounded object-cover bg-zinc-800 shrink-0" />
                           <div className="min-w-0">
                             <p className="text-sm font-semibold text-white truncate">{m.title}</p>
@@ -2954,6 +2988,24 @@ export default function App() {
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => handleMoveMovie(idx, -1)}
+                            className="px-2 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-30 text-zinc-200 text-xs font-bold"
+                            title="Move Up"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === movies.length - 1}
+                            onClick={() => handleMoveMovie(idx, 1)}
+                            className="px-2 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-30 text-zinc-200 text-xs font-bold"
+                            title="Move Down"
+                          >
+                            ↓
+                          </button>
                           <button onClick={() => { setForm({ ...emptyForm, ...m }); setEditingId(m.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200"><Edit2 className="w-4 h-4" /></button>
                           <button onClick={() => handleDeleteMovie(m.id)} className="p-2 rounded-lg bg-zinc-800 hover:bg-red-900 text-red-400"><Trash2 className="w-4 h-4" /></button>
                         </div>
