@@ -2588,20 +2588,34 @@ export default function App() {
   useEffect(() => {
     const el = heroSectionRef.current;
     if (!el || isFiltering) return;
+    const checkVisibility = () => {
+      const rect = el.getBoundingClientRect();
+      // Pause as soon as the hero section leaves the viewport (including when scrolling down)
+      const visible = rect.bottom > 80 && rect.top < window.innerHeight * 0.85;
+      setHeroInView(visible);
+    };
+    checkVisibility();
     const observer = new IntersectionObserver(
-      ([entry]) => setHeroInView(entry.isIntersecting),
-      { threshold: 0.25 }
+      ([entry]) => setHeroInView(entry.isIntersecting && entry.boundingClientRect.bottom > 80),
+      { threshold: [0, 0.25, 0.5] }
     );
     observer.observe(el);
-    return () => observer.disconnect();
-  }, [featuredMovie?.id, isFiltering, view]);
+    window.addEventListener('scroll', checkVisibility, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', checkVisibility);
+    };
+  }, [featuredMovie?.id, isFiltering, view, canBrowseHome, imageBannerEnabled, imageBannerUrl]);
 
   useEffect(() => {
     const vid = heroVideoRef.current;
     if (!vid || heroPreviewEnded) return;
-    if (heroInView && !selectedMovie && !playingData) vid.play().catch(() => {});
-    else vid.pause();
-  }, [heroInView, selectedMovie, playingData, heroPreviewEnded]);
+    if (heroInView && !selectedMovie && !playingData) {
+      vid.play().catch(() => {});
+    } else {
+      vid.pause();
+    }
+  }, [heroInView, selectedMovie, playingData, heroPreviewEnded, heroPreviewReady]);
 
   const handleSaveMovie = async (e) => {
     e.preventDefault();
@@ -2615,7 +2629,6 @@ export default function App() {
       id: editingId || `m_${Date.now()}`,
       year: Number(form.year) || 2025,
       rating: Number(form.rating) || 8.0,
-      recentlyAdded: Boolean(form.recentlyAdded),
       recentlyAddedText:
         safeText(form.recentlyAddedText).trim() ||
         safeText(recentBadgeDefault).trim() ||
