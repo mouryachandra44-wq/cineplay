@@ -2182,6 +2182,11 @@ export default function App() {
   const [subRequests, setSubRequests] = useState([]);
   const [loadingSubRequests, setLoadingSubRequests] = useState(false);
   const [editSubDaysMap, setEditSubDaysMap] = useState({});
+  const [manualSubEmail, setManualSubEmail] = useState('');
+  const [manualSubDays, setManualSubDays] = useState('30');
+  const [manualSubNote, setManualSubNote] = useState('');
+  const [manualSubMsg, setManualSubMsg] = useState('');
+  const [manualSubLoading, setManualSubLoading] = useState(false);
   const [promoCodes, setPromoCodes] = useState([]);
   const [newPromoCode, setNewPromoCode] = useState('');
   const [newPromoDiscount, setNewPromoDiscount] = useState('50');
@@ -2789,6 +2794,122 @@ export default function App() {
     setSubRequests((prev) =>
       prev.map((item) => (item.docId === req.docId ? { ...item, ...updatedFields } : item))
     );
+  };
+
+  const handleManualActivateSub = async (e) => {
+    e.preventDefault();
+    const targetInput = manualSubEmail.trim();
+    const cleanLower = targetInput.toLowerCase();
+    const days = Math.max(1, Number(manualSubDays) || MONTHLY_PLAN_DAYS);
+    if (!targetInput) return;
+
+    setManualSubLoading(true);
+    setManualSubMsg('');
+    const session = getSavedSession();
+    const token = safeText(session?.idToken);
+
+    try {
+      let targetUid = '';
+      let targetName = 'User';
+      let targetEmail = targetInput.includes('@') ? cleanLower : '';
+
+      // 1. Check existing subscription requests first
+      const existing = subRequests.find(
+        (r) =>
+          (r.userEmail && r.userEmail.toLowerCase() === cleanLower) ||
+          r.uid === targetInput
+      );
+      if (existing) {
+        targetUid = existing.uid;
+        targetName = safeText(existing.userName || 'User');
+        targetEmail = safeText(existing.userEmail || targetEmail);
+      }
+
+      // 2. If not found in requests, scan Firestore users list for matching email/UID
+      if (!targetUid) {
+        const usersUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+          firebaseConfig.projectId
+        )}/databases/(default)/documents/artifacts/${encodeURIComponent(appId)}/users?pageSize=200`;
+        let res = await fetch(usersUrl, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        });
+        if (!res.ok && token) res = await fetch(usersUrl);
+        if (res.ok) {
+          const data = await res.json();
+          const userDocs = data.documents || [];
+          for (const d of userDocs) {
+            const uid = d.name.split('/').pop();
+            if (uid === targetInput) {
+              targetUid = uid;
+              break;
+            }
+            const profile = await fbGetFirestoreDoc(
+              `artifacts/${appId}/users/${uid}/profile/info`,
+              token
+            ).catch(() => null);
+            if (profile && safeText(profile.email).toLowerCase() === cleanLower) {
+              targetUid = uid;
+              targetName = safeText(profile.name || 'User');
+              targetEmail = safeText(profile.email);
+              break;
+            }
+          }
+        }
+      }
+
+      // 3. Fallback if admin entered a direct UID
+      if (!targetUid && !targetInput.includes('@')) {
+        targetUid = targetInput;
+      }
+
+      if (!targetUid) {
+        setManualSubMsg('User not found. Enter their exact registered Email or UID.');
+        return;
+      }
+
+      const docId = `sub_${targetUid}`;
+      const expiry = Date.now() + days * 24 * 60 * 60 * 1000;
+      const updatedFields = {
+        uid: targetUid,
+        userName: targetName,
+        userEmail: targetEmail,
+        amount: activePlanPrice,
+        utrRef: manualSubNote.trim() ? `MANUAL:${manualSubNote.trim()}` : 'MANUAL:ADMIN',
+        status: 'approved',
+        expiry,
+        updatedAt: Date.now(),
+        reviewedAt: Date.now()
+      };
+
+      await fbSetFirestoreDoc(
+        `artifacts/${appId}/subscription_requests/${encodeURIComponent(docId)}`,
+        updatedFields,
+        token
+      );
+      await fbSetFirestoreDoc(
+        `artifacts/${appId}/users/${targetUid}/subscription/info`,
+        updatedFields,
+        token
+      );
+
+      if (currentUser?.id === targetUid) {
+        setSubStatus('approved');
+        setSubExpiry(expiry);
+      }
+      setSubRequests((prev) => [
+        { docId, ...updatedFields },
+        ...prev.filter((item) => item.docId !== docId)
+      ]);
+
+      setManualSubEmail('');
+      setManualSubNote('');
+      setManualSubMsg(`Activated ${targetEmail || targetUid} for ${days} days!`);
+      setTimeout(() => setManualSubMsg(''), 4000);
+    } catch {
+      setManualSubMsg('Could not activate subscription. Please try again.');
+    } finally {
+      setManualSubLoading(false);
+    }
   };
 
   return (
@@ -3615,6 +3736,55 @@ export default function App() {
               {/* TAB 2: SUBSCRIPTIONS */}
               {adminTab === 'subscriptions' && (
                 <div className="space-y-6">
+                  {/* Manual Activate Subscription (for users who forgot to submit UTR) */}
+                  <div className="bg-zinc-950 border border-amber-500/30 rounded-2xl p-4 sm:p-5 space-y-3">
+                    <div>
+                      <h2 className="text-base font-bold text-amber-400">Manual Activate Subscription</h2>
+                      <p className="text-xs text-zinc-400">
+                        Forgot to submit UTR? Enter the user&apos;s registered Email (or UID) to activate their plan directly.
+                      </p>
+                    </div>
+                    <form onSubmit={handleManualActivateSub} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                      <input
+                        type="text"
+                        required
+                        value={manualSubEmail}
+                        onChange={(e) => setManualSubEmail(e.target.value)}
+                        placeholder="User Email or UID"
+                        className="sm:col-span-5 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white outline-none focus:border-amber-400"
+                      />
+                      <input
+                        type="number"
+                        min="1"
+                        required
+                        value={manualSubDays}
+                        onChange={(e) => setManualSubDays(e.target.value)}
+                        placeholder="Days"
+                        title="Subscription Days"
+                        className="sm:col-span-2 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white outline-none focus:border-amber-400"
+                      />
+                      <input
+                        type="text"
+                        value={manualSubNote}
+                        onChange={(e) => setManualSubNote(e.target.value)}
+                        placeholder="UTR / Note (Optional)"
+                        className="sm:col-span-3 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white outline-none focus:border-amber-400"
+                      />
+                      <button
+                        type="submit"
+                        disabled={manualSubLoading}
+                        className="sm:col-span-2 px-3 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-black text-xs font-bold transition"
+                      >
+                        {manualSubLoading ? 'Activating...' : 'Activate'}
+                      </button>
+                    </form>
+                    {manualSubMsg && (
+                      <p className={`text-xs font-semibold ${manualSubMsg.startsWith('Activated') ? 'text-emerald-400' : 'text-red-400'}`}>
+                        {manualSubMsg}
+                      </p>
+                    )}
+                  </div>
+
                   <div className="bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden divide-y divide-zinc-900">
                     <div className="p-4 flex items-center justify-between gap-4">
                       <div>
