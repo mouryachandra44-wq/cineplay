@@ -1900,6 +1900,7 @@ export default function App() {
   const [testPinError, setTestPinError] = useState('');
   const [subRequests, setSubRequests] = useState([]);
   const [loadingSubRequests, setLoadingSubRequests] = useState(false);
+  const [editSubDaysMap, setEditSubDaysMap] = useState({});
   const [showSubModal, setShowSubModal] = useState(false);
   const [subStatus, setSubStatus] = useState('none');
   const [subExpiry, setSubExpiry] = useState(0);
@@ -2278,11 +2279,11 @@ export default function App() {
     const interval = setInterval(loadSubRequests, 5000);
     return () => clearInterval(interval);
   }, [adminUnlocked]);
-
-  const handleReviewSub = async (req, decision) => {
+  const handleReviewSub = async (req, decision, customDays = MONTHLY_PLAN_DAYS) => {
     const session = getSavedSession();
     const token = safeText(session?.idToken);
-    const expiry = decision === 'approved' ? Date.now() + MONTHLY_PLAN_DAYS * 24 * 60 * 60 * 1000 : 0;
+    const days = Math.max(0, Number(customDays) || 0);
+    const expiry = decision === 'approved' && days > 0 ? Date.now() + days * 24 * 60 * 60 * 1000 : 0;
     const updatedFields = {
       uid: req.uid,
       userName: safeText(req.userName || 'User'),
@@ -3071,18 +3072,19 @@ export default function App() {
                     <div className="p-4 flex items-center justify-between gap-4">
                       <div>
                         <h2 className="text-base font-bold text-emerald-400">
-                          Active Subscribers ({subRequests.filter((r) => r.status === 'approved').length})
+                          Active Subscribers ({subRequests.filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) > 0).length})
                         </h2>
-                        <p className="text-xs text-zinc-400">Users with active ₹{MONTHLY_PLAN_PRICE}/mo plans and remaining validity.</p>
+                        <p className="text-xs text-zinc-400">Users with active ₹{MONTHLY_PLAN_PRICE}/mo plans. Edit days left anytime.</p>
                       </div>
                     </div>
-                    {subRequests.filter((r) => r.status === 'approved').length === 0 ? (
+                    {subRequests.filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) > 0).length === 0 ? (
                       <div className="p-4 text-xs text-zinc-400">No active subscribers yet.</div>
                     ) : (
                       subRequests
-                        .filter((r) => r.status === 'approved')
+                        .filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) > 0)
                         .map((req) => {
                           const daysLeft = getSubRemainingDays(req.expiry);
+                          const inputVal = editSubDaysMap[req.docId] ?? String(daysLeft);
                           return (
                             <div key={req.docId} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                               <div className="space-y-0.5 min-w-0">
@@ -3094,17 +3096,82 @@ export default function App() {
                                   <span className="text-emerald-400 font-semibold">{daysLeft}d left</span> (Expires {formatDate(req.expiry)})
                                 </p>
                               </div>
-                              <div className="flex items-center gap-2 shrink-0">
-                                <span className="px-2 py-1 rounded text-[11px] font-bold uppercase bg-emerald-500/20 text-emerald-300">
-                                  Active
-                                </span>
-                                <button type="button" onClick={() => handleReviewSub(req, 'rejected')} className="px-3 py-1.5 rounded-lg bg-red-900/70 hover:bg-red-800 text-red-200 text-xs font-bold">
+                              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  value={inputVal}
+                                  onChange={(e) =>
+                                    setEditSubDaysMap((prev) => ({ ...prev, [req.docId]: e.target.value }))
+                                  }
+                                  className="w-16 px-2 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-xs text-white text-center outline-none focus:border-emerald-400"
+                                  title="Set remaining days"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleReviewSub(req, 'approved', Number(inputVal))}
+                                  className="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold"
+                                >
+                                  Save Days
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleReviewSub(req, 'rejected')}
+                                  className="px-3 py-1.5 rounded-lg bg-red-900/70 hover:bg-red-800 text-red-200 text-xs font-bold"
+                                >
                                   Revoke
                                 </button>
                               </div>
                             </div>
                           );
                         })
+                    )}
+                  </div>
+
+                  {/* Expired Subscriptions */}
+                  <div className="bg-zinc-950 border border-amber-500/30 rounded-2xl overflow-hidden divide-y divide-zinc-900">
+                    <div className="p-4 flex items-center justify-between gap-4">
+                      <div>
+                        <h2 className="text-base font-bold text-amber-400">
+                          Expired Subscriptions ({subRequests.filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) <= 0).length})
+                        </h2>
+                        <p className="text-xs text-zinc-400">Users whose plan has expired. Renew for 30 days or set custom days.</p>
+                      </div>
+                    </div>
+                    {subRequests.filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) <= 0).length === 0 ? (
+                      <div className="p-4 text-xs text-zinc-400">No expired subscriptions.</div>
+                    ) : (
+                      subRequests
+                        .filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) <= 0)
+                        .map((req) => (
+                          <div key={req.docId} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="space-y-0.5 min-w-0">
+                              <p className="text-sm font-semibold text-white truncate">
+                                {req.userName || 'User'} <span className="text-xs text-zinc-400 font-normal">({req.userEmail || req.uid})</span>
+                              </p>
+                              <p className="text-xs text-zinc-400 break-all">
+                                ₹{req.amount} • UTR: <span className="font-mono text-zinc-300">{req.utrRef || '—'}</span> •{' '}
+                                <span className="text-red-400 font-semibold">Expired</span> ({formatDate(req.expiry)})
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleReviewSub(req, 'approved', MONTHLY_PLAN_DAYS)}
+                                className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-black text-xs font-bold"
+                              >
+                                Renew (30d)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleReviewSub(req, 'rejected')}
+                                className="px-3 py-1.5 rounded-lg bg-red-900/70 hover:bg-red-800 text-red-200 text-xs font-bold"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          </div>
+                        ))
                     )}
                   </div>
                 </div>
