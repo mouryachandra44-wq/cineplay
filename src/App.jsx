@@ -912,6 +912,7 @@ const SubscriptionModal = ({
   basePlanPrice = MONTHLY_PLAN_PRICE,
   offerActive = false,
   offerLabel = '',
+  offerValidUntil = '',
   onSubmitUtr,
   onActivateFreePromo
 }) => {
@@ -1028,6 +1029,11 @@ const SubscriptionModal = ({
                 ? offerLabel
                 : '30 Days Full Access'}
             </p>
+            {offerActive && offerValidUntil && !isFullFreePromo && (
+              <p className="text-[10px] text-amber-300 font-semibold mt-0.5">
+                Valid until {formatDate(new Date(`${offerValidUntil}T23:59:59`).getTime())}
+              </p>
+            )}
           </div>
           <div className="text-right text-xs text-zinc-300 space-y-1">
             <p className="flex items-center gap-1 justify-end"><Check className="w-3.5 h-3.5 text-emerald-400" /> All Pro Movies</p>
@@ -2051,6 +2057,7 @@ export default function App() {
   const [offerEnabled, setOfferEnabled] = useState(false);
   const [offerPrice, setOfferPrice] = useState('49');
   const [offerComment, setOfferComment] = useState('Sankranthi Special Offer');
+  const [offerValidUntil, setOfferValidUntil] = useState('');
   const [saveSettingsMsg, setSaveSettingsMsg] = useState('');
   const [movieSaveMsg, setMovieSaveMsg] = useState('');
   const [view, setView] = useState('home');
@@ -2093,10 +2100,14 @@ export default function App() {
   const [subExpiry, setSubExpiry] = useState(0);
   const subDaysLeft = getSubRemainingDays(subExpiry);
   const isSubscribed = subStatus === 'approved' && subDaysLeft > 0;
-  const activePlanPrice =
-    offerEnabled && Number(offerPrice) > 0 && Number(offerPrice) < MONTHLY_PLAN_PRICE
-      ? Number(offerPrice)
-      : MONTHLY_PLAN_PRICE;
+  const isOfferExpired =
+    Boolean(offerValidUntil) && Date.now() > new Date(`${offerValidUntil}T23:59:59`).getTime();
+  const isOfferLive =
+    offerEnabled &&
+    !isOfferExpired &&
+    Number(offerPrice) > 0 &&
+    Number(offerPrice) < MONTHLY_PLAN_PRICE;
+  const activePlanPrice = isOfferLive ? Number(offerPrice) : MONTHLY_PLAN_PRICE;
   const canBrowseHome = Boolean(currentUser) || testUnlocked;
 
   const pendingSubCount = subRequests.filter((r) => r.status === 'pending').length;
@@ -2267,6 +2278,7 @@ export default function App() {
         if (typeof doc.offerEnabled === 'boolean') setOfferEnabled(doc.offerEnabled);
         if (doc.offerPrice !== undefined) setOfferPrice(String(doc.offerPrice));
         if (typeof doc.offerComment === 'string') setOfferComment(doc.offerComment);
+        if (typeof doc.offerValidUntil === 'string') setOfferValidUntil(doc.offerValidUntil);
       }
       const promos = await fbListPromoCodes(token).catch(() => []);
       if (!cancelled && Array.isArray(promos)) {
@@ -2276,7 +2288,10 @@ export default function App() {
 
     syncCatalog();
     syncAdminSettings();
-    const interval = setInterval(syncCatalog, 4000);
+    const interval = setInterval(() => {
+      syncCatalog();
+      syncAdminSettings();
+    }, 5000);
     return () => {
       cancelled = true;
       clearInterval(interval);
@@ -2444,6 +2459,7 @@ export default function App() {
         offerEnabled: Boolean(offerEnabled),
         offerPrice: Math.max(1, Number(offerPrice) || 49),
         offerComment: offerComment.trim(),
+        offerValidUntil: offerValidUntil.trim(),
         updatedAt: Date.now()
       },
       token
@@ -3053,13 +3069,16 @@ export default function App() {
                 <div>
                   <h2 className="text-base font-bold text-white">
                     Monthly Subscription (
-                    {offerEnabled && (
+                    {isOfferLive && (
                       <span className="line-through text-zinc-400 mr-1 font-normal">₹{MONTHLY_PLAN_PRICE}</span>
                     )}
                     ₹{activePlanPrice}/mo)
                   </h2>
-                  {offerEnabled && offerComment && (
-                    <p className="text-[11px] font-bold text-amber-400 mt-0.5">{offerComment}</p>
+                  {isOfferLive && offerComment && (
+                    <p className="text-[11px] font-bold text-amber-400 mt-0.5">
+                      {offerComment}
+                      {offerValidUntil ? ` · Valid until ${formatDate(new Date(`${offerValidUntil}T23:59:59`).getTime())}` : ''}
+                    </p>
                   )}
                   <p className="text-xs text-zinc-400 mt-1">
                     {isSubscribed
@@ -3515,20 +3534,22 @@ export default function App() {
                   <div className="bg-zinc-950 border border-amber-500/30 rounded-xl p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <h3 className="text-sm font-bold text-amber-400">Special Offer Price (Firebase Synced)</h3>
-                        <p className="text-xs text-zinc-400">Temporarily lower the ₹{MONTHLY_PLAN_PRICE}/mo plan price with a custom offer label.</p>
+                        <h3 className="text-sm font-bold text-amber-400">Special Offer Price (Monthly Plan)</h3>
+                        <p className="text-xs text-zinc-400">
+                          Temporarily discount the ₹{MONTHLY_PLAN_PRICE}/mo plan for all users with a custom label.
+                        </p>
                       </div>
                       <label className="flex items-center gap-2 text-xs font-bold text-white cursor-pointer">
                         <input
                           type="checkbox"
                           checked={offerEnabled}
                           onChange={(e) => setOfferEnabled(e.target.checked)}
-                          className="accent-amber-400 w-4 h-4"
+                          className="accent-amber-400"
                         />
                         {offerEnabled ? 'Offer ON' : 'Offer OFF'}
                       </label>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                       <input
                         type="number"
                         min="1"
@@ -3545,12 +3566,25 @@ export default function App() {
                         placeholder="Offer Comment (e.g. Sankranthi Special Offer)"
                         className="sm:col-span-2 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white outline-none focus:border-amber-400"
                       />
+                      <input
+                        type="date"
+                        value={offerValidUntil}
+                        onChange={(e) => setOfferValidUntil(e.target.value)}
+                        aria-label="Offer Valid Until"
+                        title="Offer Valid Until"
+                        className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white outline-none focus:border-amber-400"
+                      />
                     </div>
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-[11px] text-zinc-400">
-                        Preview: <span className="line-through mr-1">₹{MONTHLY_PLAN_PRICE}</span>
+                        Preview: {isOfferLive && <span className="line-through mr-1">₹{MONTHLY_PLAN_PRICE}</span>}
                         <span className="text-emerald-400 font-bold">₹{activePlanPrice}/mo</span>
-                        {offerEnabled && offerComment ? ` • ${offerComment}` : ''}
+                        {isOfferLive && offerComment ? ` • ${offerComment}` : ''}
+                        {offerValidUntil
+                          ? isOfferExpired
+                            ? ` • Expired (${formatDate(new Date(`${offerValidUntil}T23:59:59`).getTime())})`
+                            : ` • Valid until ${formatDate(new Date(`${offerValidUntil}T23:59:59`).getTime())}`
+                          : ''}
                       </p>
                       <button
                         type="button"
@@ -3677,8 +3711,9 @@ export default function App() {
         subExpiry={subExpiry}
         promoCodes={promoCodes}
         basePlanPrice={activePlanPrice}
-        offerActive={offerEnabled && activePlanPrice < MONTHLY_PLAN_PRICE}
+        offerActive={isOfferLive}
         offerLabel={offerComment}
+        offerValidUntil={offerValidUntil}
         onSubmitUtr={handleSubmitSubUtr}
         onActivateFreePromo={handleActivateFreePromo}
       />
