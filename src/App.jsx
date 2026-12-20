@@ -3984,6 +3984,216 @@ export default function App() {
                 </div>
               )}
 
+              {/* TAB 2: SUBSCRIPTIONS */}
+              {adminTab === 'subscriptions' && (
+                <div className="space-y-6">
+                  {/* Manual Activate Subscription */}
+                  <div className="bg-zinc-950 border border-amber-500/30 rounded-2xl p-4 sm:p-5 space-y-3">
+                    <div>
+                      <h2 className="text-base font-bold text-amber-400">Manual Activate Subscription</h2>
+                      <p className="text-xs text-zinc-400">
+                        Forgot to submit UTR? Enter the user&apos;s registered Email (or UID) to activate their plan directly.
+                      </p>
+                    </div>
+                    <form onSubmit={handleManualActivateSub} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                      <input
+                        type="text"
+                        required
+                        value={manualSubEmail}
+                        onChange={(e) => setManualSubEmail(e.target.value)}
+                        placeholder="User Email or UID"
+                        className="sm:col-span-5 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white outline-none focus:border-amber-400"
+                      />
+                      <input
+                        type="number"
+                        min="1"
+                        required
+                        value={manualSubDays}
+                        onChange={(e) => setManualSubDays(e.target.value)}
+                        placeholder="Days"
+                        title="Subscription Days"
+                        className="sm:col-span-2 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white outline-none focus:border-amber-400"
+                      />
+                      <input
+                        type="text"
+                        value={manualSubNote}
+                        onChange={(e) => setManualSubNote(e.target.value)}
+                        placeholder="UTR / Note (Optional)"
+                        className="sm:col-span-3 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white outline-none focus:border-amber-400"
+                      />
+                      <button
+                        type="submit"
+                        disabled={manualSubLoading}
+                        className="sm:col-span-2 px-3 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-black text-xs font-bold transition"
+                      >
+                        {manualSubLoading ? 'Activating...' : 'Activate'}
+                      </button>
+                    </form>
+                    {manualSubMsg && (
+                      <p className={`text-xs font-semibold ${manualSubMsg.startsWith('Activated') ? 'text-emerald-400' : 'text-red-400'}`}>
+                        {manualSubMsg}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Pending / Rejected Requests */}
+                  <div className="bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden divide-y divide-zinc-900">
+                    <div className="p-4 flex items-center justify-between gap-4">
+                      <div>
+                        <h2 className="text-base font-bold text-white">Pending / Rejected Requests (₹{MONTHLY_PLAN_PRICE}/mo)</h2>
+                        <p className="text-xs text-zinc-400">Verify UTR in your UPI app before approving 30-day access.</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={loadSubRequests}
+                        className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-xs text-zinc-200 flex items-center gap-1.5"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${loadingSubRequests ? 'animate-spin' : ''}`} /> Refresh
+                      </button>
+                    </div>
+                    {subRequests.filter((r) => r.status !== 'approved').length === 0 ? (
+                      <div className="p-4 text-xs text-zinc-400">No pending or rejected subscription requests.</div>
+                    ) : (
+                      subRequests
+                        .filter((r) => r.status !== 'approved')
+                        .map((req) => (
+                          <div key={req.docId} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="space-y-0.5 min-w-0">
+                              <p className="text-sm font-semibold text-white truncate">
+                                {req.userName || 'User'} <span className="text-xs text-zinc-400 font-normal">({req.userEmail || req.uid})</span>
+                              </p>
+                              <p className="text-xs text-zinc-400 break-all">
+                                ₹{req.amount} ({MONTHLY_PLAN_DAYS}d) • UTR: <span className="font-mono text-amber-300">{req.utrRef || '—'}</span>
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className={`px-2 py-1 rounded text-[11px] font-bold uppercase ${req.status === 'rejected' ? 'bg-red-500/20 text-red-300' : 'bg-amber-500/20 text-amber-300'}`}>
+                                {req.status}
+                              </span>
+                              <button type="button" onClick={() => handleReviewSub(req, 'approved')} className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold">
+                                Approve (30d)
+                              </button>
+                              {req.status !== 'rejected' && (
+                                <button type="button" onClick={() => handleReviewSub(req, 'rejected')} className="px-3 py-1.5 rounded-lg bg-red-900/70 hover:bg-red-800 text-red-200 text-xs font-bold">
+                                  Reject
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))
+                    )}
+                  </div>
+
+                  {/* Active Subscribers */}
+                  <div className="bg-zinc-950 border border-emerald-500/30 rounded-2xl overflow-hidden divide-y divide-zinc-900">
+                    <div className="p-4 flex items-center justify-between gap-4">
+                      <div>
+                        <h2 className="text-base font-bold text-emerald-400">
+                          Active Subscribers ({subRequests.filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) > 0).length})
+                        </h2>
+                        <p className="text-xs text-zinc-400">Users with active ₹{MONTHLY_PLAN_PRICE}/mo plans. Edit days left anytime.</p>
+                      </div>
+                    </div>
+                    {subRequests.filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) > 0).length === 0 ? (
+                      <div className="p-4 text-xs text-zinc-400">No active subscribers yet.</div>
+                    ) : (
+                      subRequests
+                        .filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) > 0)
+                        .map((req) => {
+                          const daysLeft = getSubRemainingDays(req.expiry);
+                          const inputVal = editSubDaysMap[req.docId] ?? String(daysLeft);
+                          return (
+                            <div key={req.docId} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <div className="space-y-0.5 min-w-0">
+                                <p className="text-sm font-semibold text-white truncate">
+                                  {req.userName || 'User'} <span className="text-xs text-zinc-400 font-normal">({req.userEmail || req.uid})</span>
+                                </p>
+                                <p className="text-xs text-zinc-400 break-all">
+                                  ₹{req.amount} • UTR: <span className="font-mono text-zinc-300">{req.utrRef || '—'}</span> •{' '}
+                                  <span className="text-emerald-400 font-semibold">{daysLeft}d left</span> (Expires {formatDate(req.expiry)})
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  value={inputVal}
+                                  onChange={(e) =>
+                                    setEditSubDaysMap((prev) => ({ ...prev, [req.docId]: e.target.value }))
+                                  }
+                                  className="w-16 px-2 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-xs text-white text-center outline-none focus:border-emerald-400"
+                                  title="Set remaining days"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleReviewSub(req, 'approved', Number(inputVal))}
+                                  className="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold"
+                                >
+                                  Save Days
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleReviewSub(req, 'rejected')}
+                                  className="px-3 py-1.5 rounded-lg bg-red-900/70 hover:bg-red-800 text-red-200 text-xs font-bold"
+                                >
+                                  Revoke
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })
+                    )}
+                  </div>
+
+                  {/* Expired Subscriptions */}
+                  <div className="bg-zinc-950 border border-amber-500/30 rounded-2xl overflow-hidden divide-y divide-zinc-900">
+                    <div className="p-4 flex items-center justify-between gap-4">
+                      <div>
+                        <h2 className="text-base font-bold text-amber-400">
+                          Expired Subscriptions ({subRequests.filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) <= 0).length})
+                        </h2>
+                        <p className="text-xs text-zinc-400">Users whose plan has expired. Renew for 30 days or remove.</p>
+                      </div>
+                    </div>
+                    {subRequests.filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) <= 0).length === 0 ? (
+                      <div className="p-4 text-xs text-zinc-400">No expired subscriptions.</div>
+                    ) : (
+                      subRequests
+                        .filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) <= 0)
+                        .map((req) => (
+                          <div key={req.docId} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="space-y-0.5 min-w-0">
+                              <p className="text-sm font-semibold text-white truncate">
+                                {req.userName || 'User'} <span className="text-xs text-zinc-400 font-normal">({req.userEmail || req.uid})</span>
+                              </p>
+                              <p className="text-xs text-zinc-400 break-all">
+                                ₹{req.amount} • UTR: <span className="font-mono text-zinc-300">{req.utrRef || '—'}</span> •{' '}
+                                <span className="text-red-400 font-semibold">Expired</span> ({formatDate(req.expiry)})
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleReviewSub(req, 'approved', MONTHLY_PLAN_DAYS)}
+                                className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-black text-xs font-bold"
+                              >
+                                Renew (30d)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleReviewSub(req, 'rejected')}
+                                className="px-3 py-1.5 rounded-lg bg-red-900/70 hover:bg-red-800 text-red-200 text-xs font-bold"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          </div>
+                        ))
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* TAB 3: CHAT */}
               {adminTab === 'chat' && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden min-h-[460px]">
