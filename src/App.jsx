@@ -505,28 +505,6 @@ const detectFormat = (url = '') => {
   return 'DIRECT';
 };
 
-const getRentalKey = (movieId) => `cineplay_rental_${movieId}`;
-const getRentalStatusKey = (movieId) => `cineplay_rental_status_${movieId}`;
-
-const getRentalStatus = (movieId) => {
-  try {
-    return localStorage.getItem(getRentalStatusKey(movieId)) || 'none';
-  } catch {
-    return 'none';
-  }
-};
-
-const getRentalRemainingHours = (movieId) => {
-  try {
-    if (getRentalStatus(movieId) !== 'approved') return 0;
-    const expiry = Number(localStorage.getItem(getRentalKey(movieId)) || 0);
-    if (!expiry || Date.now() >= expiry) return 0;
-    return Math.ceil((expiry - Date.now()) / (1000 * 60 * 60));
-  } catch {
-    return 0;
-  }
-};
-
 const SAMPLE_MOVIES = [
   {
     id: 'm_1797597565746',
@@ -1309,7 +1287,6 @@ const MovieDetailsModal = ({
   onSelectMovie,
   onClose,
   onPlay,
-  currentUser,
   isSubscribed = false,
   subStatus = 'none',
   onOpenSubscribe
@@ -1319,16 +1296,9 @@ const MovieDetailsModal = ({
   const [isPreviewReady, setIsPreviewReady] = useState(false);
   const [previewEnded, setPreviewEnded] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
-  const [rentalHoursLeft, setRentalHoursLeft] = useState(() => getRentalRemainingHours(movie.id));
-  const [rentalStatus, setRentalStatus] = useState(() => getRentalStatus(movie.id));
-  const [showRentConfirm, setShowRentConfirm] = useState(false);
-  const [upiRef, setUpiRef] = useState('');
-  const [rentStatusMsg, setRentStatusMsg] = useState('');
-  const [rentSubmitting, setRentSubmitting] = useState(false);
 
-  const isRentLocked = Boolean(movie.isRentOnly) && rentalHoursLeft <= 0;
-  const isFreeMovie = Boolean(movie.isFree) && !movie.isRentOnly;
-  const isSubLocked = !movie.isRentOnly && !isFreeMovie && !isSubscribed;
+  const isFreeMovie = Boolean(movie.isFree);
+  const isSubLocked = !isFreeMovie && !isSubscribed;
 
   const firstEp = movie?.seasons?.[0]?.episodes?.[0]
     ? { ...movie.seasons[0].episodes[0], season: movie.seasons[0].number }
@@ -1386,75 +1356,6 @@ const MovieDetailsModal = ({
     if (vid.currentTime - startOffsetRef.current >= 60) {
       vid.pause();
       setPreviewEnded(true);
-    }
-  };
-
-  const handleConfirmRent = async () => {
-    const cleanRef = upiRef.trim();
-    if (!cleanRef || cleanRef.length < 6) {
-      setRentStatusMsg('Please enter a valid UPI UTR / Transaction Reference ID.');
-      return;
-    }
-    const session = getSavedSession();
-    const uid = safeText(currentUser?.id || session?.id);
-    const token = safeText(session?.idToken);
-    if (!uid) {
-      setRentStatusMsg('Please sign in first so your UTR can be verified.');
-      return;
-    }
-    setRentSubmitting(true);
-    setRentStatusMsg('');
-    const hours = Number(movie.rentHours) || 48;
-    const reqDocId = `${uid}_${movie.id}`;
-
-    try {
-      await fbSetFirestoreDoc(
-        `artifacts/${appId}/users/${uid}/rentals/${encodeURIComponent(movie.id)}`,
-        {
-          movieId: movie.id,
-          title: movie.title,
-          amount: Number(movie.rentPrice) || 49,
-          rentHours: hours,
-          method: 'MANUAL_UPI',
-          upiId: UPI_ID,
-          utrRef: cleanRef,
-          status: 'pending',
-          expiry: 0,
-          updatedAt: Date.now()
-        },
-        token
-      );
-      await fbSetFirestoreDoc(
-        `artifacts/${appId}/rental_requests/${encodeURIComponent(reqDocId)}`,
-        {
-          uid,
-          userEmail: safeText(currentUser?.email || session?.email),
-          movieId: movie.id,
-          title: movie.title,
-          amount: Number(movie.rentPrice) || 49,
-          rentHours: hours,
-          method: 'MANUAL_UPI',
-          upiId: UPI_ID,
-          utrRef: cleanRef,
-          status: 'pending',
-          expiry: 0,
-          updatedAt: Date.now()
-        },
-        token
-      );
-      try {
-        localStorage.setItem(getRentalStatusKey(movie.id), 'pending');
-        localStorage.removeItem(getRentalKey(movie.id));
-      } catch {}
-      setRentalStatus('pending');
-      setRentalHoursLeft(0);
-      setUpiRef('');
-      setShowRentConfirm(false);
-      setRentStatusMsg('UTR submitted for admin verification. Movie will unlock after approval.');
-    } catch {
-      setRentStatusMsg('Could not submit UTR. Please try again.');
-    } finally {
-      setRentSubmitting(false);
     }
   };
 
@@ -1522,7 +1423,7 @@ const MovieDetailsModal = ({
                     FREE
                   </span>
                 )}
-                {!isFreeMovie && !movie.isRentOnly && (
+                {!isFreeMovie && (
                   <span className="px-2 py-0.5 rounded bg-[#E50914]/25 border border-[#E50914]/40 text-red-300 font-bold">
                     PRO
                   </span>
@@ -1544,20 +1445,7 @@ const MovieDetailsModal = ({
               )}
             </div>
             {(movie.sources?.length > 0 || movie.seasons?.[0]?.episodes?.[0]) && (
-              isRentLocked ? (
-                rentalStatus === 'pending' ? (
-                  <span className="inline-flex items-center justify-center px-5 py-2.5 rounded bg-zinc-800 border border-amber-400/40 text-amber-300 text-xs font-bold shrink-0">
-                    Pending Verification
-                  </span>
-                ) : (
-                  <button
-                    onClick={() => setShowRentConfirm(true)}
-                    className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded bg-amber-400 hover:bg-amber-300 text-black font-bold transition shadow-lg shrink-0"
-                  >
-                    Rent for ₹{movie.rentPrice || 49} ({movie.rentHours || 48}h)
-                  </button>
-                )
-              ) : isSubLocked ? (
+              isSubLocked ? (
                 <button
                   onClick={() => onOpenSubscribe && onOpenSubscribe()}
                   className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded bg-gradient-to-r from-[#E50914] to-amber-500 hover:opacity-95 text-white font-bold transition shadow-lg shrink-0"
@@ -1577,65 +1465,6 @@ const MovieDetailsModal = ({
         </div>
 
         <div className="p-5 sm:p-6 space-y-5">
-          {movie.isRentOnly && !isRentLocked && (
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold">
-              <Check className="w-4 h-4" /> Rented · {rentalHoursLeft}h remaining to watch
-            </div>
-          )}
-
-          {movie.isRentOnly && isRentLocked && rentalStatus === 'pending' && (
-            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-400/30 text-amber-200 text-xs font-medium">
-              Payment UTR received and waiting for admin verification. Once approved, this movie unlocks automatically.
-            </div>
-          )}
-
-          {rentStatusMsg && (
-            <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-700 text-xs text-amber-200 font-medium">
-              {rentStatusMsg}
-            </div>
-          )}
-
-          {showRentConfirm && isRentLocked && (
-            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-400/30 space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <p className="text-sm font-bold text-amber-300">
-                    Manual UPI Rent — &ldquo;{movie.title}&rdquo; (₹{movie.rentPrice || 49})
-                  </p>
-                  <p className="text-xs text-zinc-300">
-                    Pay ₹{movie.rentPrice || 49} to UPI ID <span className="font-mono text-white font-semibold">{UPI_ID}</span>, then enter UTR / Reference ID. Access unlocks only after admin verification.
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="text"
-                  value={upiRef}
-                  onChange={(e) => { setUpiRef(e.target.value); setRentStatusMsg(''); }}
-                  placeholder="Enter 12-digit UTR / Transaction Ref"
-                  className="flex-1 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-700 text-xs text-white outline-none focus:border-amber-400"
-                />
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => { setShowRentConfirm(false); setRentStatusMsg(''); }}
-                    className="px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    disabled={rentSubmitting}
-                    onClick={handleConfirmRent}
-                    className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-xs text-black font-bold"
-                  >
-                    {rentSubmitting ? 'Submitting...' : 'Submit for Verification'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
           <p className="text-zinc-200 text-sm sm:text-base leading-relaxed">{movie.description}</p>
           {movie.cast && (
             <p className="text-xs sm:text-sm text-zinc-400">
@@ -1699,8 +1528,6 @@ const MovieCard = ({ movie, idx, ranked, onSelect }) => {
     movie?.sources?.[0]?.url ||
     movie?.seasons?.[0]?.episodes?.[0]?.url ||
     '';
-
-  const rentalHours = getRentalRemainingHours(movie.id);
 
   const computePopupRect = () => {
     if (typeof window === 'undefined' || !cardRef.current) return null;
@@ -1848,17 +1675,7 @@ const MovieCard = ({ movie, idx, ranked, onSelect }) => {
               <p className="text-white text-xs sm:text-sm font-semibold truncate group-hover:text-[#E50914] transition">
                 {movie.title}
               </p>
-              {movie.isRentOnly ? (
-                <span
-                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
-                    rentalHours > 0
-                      ? 'bg-emerald-500/20 text-emerald-300'
-                      : 'bg-amber-500/20 text-amber-300'
-                  }`}
-                >
-                  {rentalHours > 0 ? `${rentalHours}h` : `₹${movie.rentPrice || 49}`}
-                </span>
-              ) : movie.isFree ? (
+              {movie.isFree ? (
                 <span className="text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 bg-emerald-500/20 text-emerald-300">
                   FREE
                 </span>
@@ -1947,17 +1764,7 @@ const MovieCard = ({ movie, idx, ranked, onSelect }) => {
           <div className="p-3.5 space-y-2 overflow-y-auto">
             <div className="flex items-center justify-between gap-2">
               <p className="text-white text-sm font-bold truncate">{movie.title}</p>
-              {movie.isRentOnly ? (
-                <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
-                    rentalHours > 0
-                      ? 'bg-emerald-500/20 text-emerald-300'
-                      : 'bg-amber-500/20 text-amber-300'
-                  }`}
-                >
-                  {rentalHours > 0 ? `${rentalHours}h left` : `Rent ₹${movie.rentPrice || 49}`}
-                </span>
-              ) : movie.isFree ? (
+              {movie.isFree ? (
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded shrink-0 bg-emerald-500/20 text-emerald-300">
                   FREE
                 </span>
@@ -2066,8 +1873,6 @@ export default function App() {
   const [showTestPinModal, setShowTestPinModal] = useState(false);
   const [testPinInput, setTestPinInput] = useState('');
   const [testPinError, setTestPinError] = useState('');
-  const [rentalRequests, setRentalRequests] = useState([]);
-  const [loadingRequests, setLoadingRequests] = useState(false);
   const [subRequests, setSubRequests] = useState([]);
   const [loadingSubRequests, setLoadingSubRequests] = useState(false);
   const [showSubModal, setShowSubModal] = useState(false);
@@ -2078,7 +1883,6 @@ export default function App() {
   const canBrowseHome = Boolean(currentUser) || testUnlocked;
 
   const pendingSubCount = subRequests.filter((r) => r.status === 'pending').length;
-  const pendingRentalCount = rentalRequests.filter((r) => r.status === 'pending').length;
 
   useEffect(() => {
     if (!fbUser?.id) return;
@@ -2086,22 +1890,6 @@ export default function App() {
     const uid = safeText(fbUser.id);
     const token = safeText(fbUser.idToken);
     if (!uid) return;
-
-    fbListRentals(uid, token)
-      .then((rows) => {
-        if (cancelled) return;
-        rows.forEach(({ id, expiry, status }) => {
-          try {
-            localStorage.setItem(getRentalStatusKey(id), status || 'none');
-            if (status === 'approved' && expiry && Date.now() < expiry) {
-              localStorage.setItem(getRentalKey(id), String(expiry));
-            } else {
-              localStorage.removeItem(getRentalKey(id));
-            }
-          } catch {}
-        });
-      })
-      .catch((err) => console.error('Rentals sync error:', err));
 
     fbListProgress(uid, token)
       .then((rows) => {
@@ -2573,17 +2361,6 @@ export default function App() {
               />
             </div>
 
-            <button
-              onClick={() => setShowSubModal(true)}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold transition ${
-                isSubscribed
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                  : 'bg-gradient-to-r from-[#E50914] to-amber-500 text-white'
-              }`}
-            >
-              {isSubscribed ? `Pro · ${subDaysLeft}d` : `₹${MONTHLY_PLAN_PRICE}/mo`}
-            </button>
-
             {currentUser ? (
               <div className="relative">
                 <button
@@ -2739,9 +2516,7 @@ export default function App() {
                         const ep = featuredMovie.seasons?.[0]?.episodes?.[0]
                           ? { ...featuredMovie.seasons[0].episodes[0], season: featuredMovie.seasons[0].number }
                           : null;
-                        if (featuredMovie.isRentOnly) {
-                          setSelectedMovie(featuredMovie);
-                        } else if (featuredMovie.isFree || isSubscribed) {
+                        if (featuredMovie.isFree || isSubscribed) {
                           setPlayingData({ movie: featuredMovie, episode: ep });
                         } else {
                           setShowSubModal(true);
@@ -2750,9 +2525,7 @@ export default function App() {
                       className="px-7 py-2.5 sm:py-3 rounded-full bg-white hover:bg-zinc-200 text-black font-bold text-sm sm:text-base flex items-center gap-2 transition shadow-lg"
                     >
                       <Play className="w-5 h-5 fill-current" />
-                      {featuredMovie.isRentOnly
-                        ? `Rent ₹${featuredMovie.rentPrice || 49}`
-                        : featuredMovie.isFree
+                      {featuredMovie.isFree
                         ? 'Watch Free'
                         : isSubscribed
                         ? 'Play'
@@ -2842,7 +2615,7 @@ export default function App() {
                   />
                   <MovieRow
                     title="Watch Free"
-                    movies={activeMovies.filter((m) => m.isFree && !m.isRentOnly)}
+                    movies={activeMovies.filter((m) => m.isFree)}
                     onSelect={setSelectedMovie}
                   />
                   <MovieRow
@@ -2990,32 +2763,6 @@ export default function App() {
                   <p className="text-base font-bold text-white">{currentUser.dob || 'Not set'}</p>
                 </div>
               </div>
-
-              <div className="bg-[#181818] border border-white/10 rounded-2xl p-6 space-y-3">
-                <h2 className="text-lg font-bold text-white">Active Rentals</h2>
-                {(() => {
-                  const rented = movies.filter((m) => getRentalRemainingHours(m.id) > 0);
-                  if (!rented.length) {
-                    return <p className="text-sm text-zinc-400">No active rentals right now.</p>;
-                  }
-                  return (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {rented.map((m) => (
-                        <button
-                          key={m.id}
-                          onClick={() => setSelectedMovie(m)}
-                          className="flex items-center justify-between p-3 rounded-xl bg-zinc-900 border border-zinc-800 hover:border-white/25 text-left transition"
-                        >
-                          <span className="text-sm font-semibold text-white truncate">{m.title}</span>
-                          <span className="text-xs font-bold text-emerald-400 shrink-0 ml-2">
-                            {getRentalRemainingHours(m.id)}h left
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  );
-                })()}
-              </div>
             </>
           )}
         </main>
@@ -3066,11 +2813,11 @@ export default function App() {
               </div>
 
               {/* 4 SECTION TABS */}
+              {/* 3 SECTION TABS */}
               <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-zinc-950 border border-zinc-800">
                 {[
                   { id: 'movies', label: 'Movies', count: movies.length },
                   { id: 'subscriptions', label: 'Subscriptions', count: pendingSubCount, alert: pendingSubCount > 0 },
-                  { id: 'rentals', label: 'Rentals', count: pendingRentalCount, alert: pendingRentalCount > 0 },
                   { id: 'settings', label: 'Settings', count: 0 }
                 ].map((tab) => (
                   <button
@@ -3124,26 +2871,6 @@ export default function App() {
                       <input placeholder="Backdrop URL" value={form.backdrop} onChange={(e) => setForm({ ...form, backdrop: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
                       <input placeholder="Movie Logo URL (Optional PNG)" value={form.logo || ''} onChange={(e) => setForm({ ...form, logo: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white sm:col-span-2" />
                       <input type="date" value={form.releaseDate || ''} onChange={(e) => setForm({ ...form, releaseDate: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
-                      {form.isRentOnly && (
-                        <div className="grid grid-cols-2 gap-2 sm:col-span-2">
-                          <input
-                            type="number"
-                            min="1"
-                            placeholder="Rent Price (₹)"
-                            value={form.rentPrice ?? 49}
-                            onChange={(e) => setForm({ ...form, rentPrice: Number(e.target.value) || 0 })}
-                            className="px-3 py-2 rounded-lg bg-zinc-900 border border-amber-500/40 text-sm text-amber-300"
-                          />
-                          <input
-                            type="number"
-                            min="1"
-                            placeholder="Validity (Hours)"
-                            value={form.rentHours ?? 48}
-                            onChange={(e) => setForm({ ...form, rentHours: Number(e.target.value) || 48 })}
-                            className="px-3 py-2 rounded-lg bg-zinc-900 border border-amber-500/40 text-sm text-amber-300"
-                          />
-                        </div>
-                      )}
                     </div>
                     <textarea placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
                     <div className="space-y-2">
@@ -3166,8 +2893,7 @@ export default function App() {
                       <label className="flex items-center gap-2"><input type="checkbox" checked={form.featured} onChange={(e) => setForm({ ...form, featured: e.target.checked })} className="accent-[#E50914]" /> Featured</label>
                       <label className="flex items-center gap-2"><input type="checkbox" checked={form.trending} onChange={(e) => setForm({ ...form, trending: e.target.checked })} className="accent-[#E50914]" /> Trending</label>
                       <label className="flex items-center gap-2"><input type="checkbox" checked={form.upcoming} onChange={(e) => setForm({ ...form, upcoming: e.target.checked })} className="accent-amber-400" /> Upcoming</label>
-                      <label className="flex items-center gap-2 text-amber-300 font-semibold"><input type="checkbox" checked={Boolean(form.isRentOnly)} onChange={(e) => setForm({ ...form, isRentOnly: e.target.checked, isFree: e.target.checked ? false : form.isFree })} className="accent-amber-400" /> Rent Only</label>
-                      <label className="flex items-center gap-2 text-emerald-400 font-semibold"><input type="checkbox" checked={Boolean(form.isFree)} onChange={(e) => setForm({ ...form, isFree: e.target.checked, isRentOnly: e.target.checked ? false : form.isRentOnly })} className="accent-emerald-400" /> Free Movie</label>
+                      <label className="flex items-center gap-2 text-emerald-400 font-semibold"><input type="checkbox" checked={Boolean(form.isFree)} onChange={(e) => setForm({ ...form, isFree: e.target.checked })} className="accent-emerald-400" /> Free Movie</label>
                       <label className="flex items-center gap-2"><input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} className="accent-[#E50914]" /> Enabled</label>
                     </div>
                     <div className="flex gap-3">
@@ -3185,7 +2911,7 @@ export default function App() {
                             <p className="text-sm font-semibold text-white truncate">{m.title}</p>
                             <p className="text-xs text-zinc-400">
                               {m.year} • {m.language} • {m.genre} • {m.rating} ★
-                              {m.isRentOnly ? ` • Rent ₹${m.rentPrice || 49} (${m.rentHours || 48}h)` : m.isFree ? ' • FREE' : ' • PRO'}
+                              {m.isFree ? ' • FREE' : ' • PRO'}
                             </p>
                           </div>
                         </div>
@@ -3360,7 +3086,7 @@ export default function App() {
                 </div>
               )}
 
-              {/* TAB 4: SETTINGS */}
+              {/* TAB 3: SETTINGS */}
               {adminTab === 'settings' && (
                 <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
