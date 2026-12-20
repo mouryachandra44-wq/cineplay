@@ -2109,6 +2109,8 @@ export default function App() {
   const [offerPrice, setOfferPrice] = useState('49');
   const [offerComment, setOfferComment] = useState('Sankranthi Special Offer');
   const [offerValidUntil, setOfferValidUntil] = useState('');
+  const [bannerEnabled, setBannerEnabled] = useState(false);
+  const [bannerText, setBannerText] = useState('');
   const [saveSettingsMsg, setSaveSettingsMsg] = useState('');
   const [movieSaveMsg, setMovieSaveMsg] = useState('');
   const [view, setView] = useState('home');
@@ -2330,6 +2332,8 @@ export default function App() {
         if (doc.offerPrice !== undefined) setOfferPrice(String(doc.offerPrice));
         if (typeof doc.offerComment === 'string') setOfferComment(doc.offerComment);
         if (typeof doc.offerValidUntil === 'string') setOfferValidUntil(doc.offerValidUntil);
+        if (typeof doc.bannerEnabled === 'boolean') setBannerEnabled(doc.bannerEnabled);
+        if (typeof doc.bannerText === 'string') setBannerText(doc.bannerText);
       }
       const promos = await fbListPromoCodes(token).catch(() => []);
       if (!cancelled && Array.isArray(promos)) {
@@ -2501,6 +2505,8 @@ export default function App() {
         offerPrice: Math.max(1, Number(offerPrice) || 49),
         offerComment: offerComment.trim(),
         offerValidUntil: offerValidUntil.trim(),
+        bannerEnabled: Boolean(bannerEnabled),
+        bannerText: bannerText.trim(),
         updatedAt: Date.now()
       },
       token
@@ -2652,6 +2658,20 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#0a0a0c] text-zinc-100 font-sans">
+      <style>{`
+        @keyframes cineplay-marquee {
+          0% { transform: translateX(100%); }
+          100% { transform: translateX(-100%); }
+        }
+        .animate-cineplay-marquee {
+          display: inline-block;
+          white-space: nowrap;
+          animation: cineplay-marquee 18s linear infinite;
+        }
+        .animate-cineplay-marquee:hover {
+          animation-play-state: paused;
+        }
+      `}</style>
       <header className="sticky top-0 z-30 bg-[#0a0a0c]/80 backdrop-blur-xl border-b border-white/5">
         <div className="max-w-[1600px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-6 sm:gap-10">
@@ -2822,6 +2842,15 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      {/* ==================== REAL-TIME SCROLLING BANNER ==================== */}
+      {view === 'home' && bannerEnabled && bannerText.trim() && (
+        <div className="w-full bg-gradient-to-r from-[#E50914] via-amber-500 to-[#E50914] text-white text-xs sm:text-sm font-bold py-1.5 overflow-hidden border-b border-white/15 relative z-20">
+          <div className="animate-cineplay-marquee px-4">
+            {bannerText}
+          </div>
+        </div>
+      )}
 
       {/* ==================== HOME VIEW ==================== */}
       {view === 'home' && (
@@ -3568,6 +3597,47 @@ export default function App() {
               {/* TAB 3: SETTINGS */}
               {adminTab === 'settings' && (
                 <div className="space-y-6">
+                  {/* Real-Time Scrolling Banner Manager */}
+                  <div className="bg-zinc-950 border border-[#E50914]/40 rounded-xl p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold text-[#E50914]">Home Scrolling Banner (Real-time)</h3>
+                        <p className="text-xs text-zinc-400">
+                          Show a live scrolling announcement bar at the top of the Home screen for all users.
+                        </p>
+                      </div>
+                      <label className="flex items-center gap-2 text-xs font-bold text-white cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={bannerEnabled}
+                          onChange={(e) => setBannerEnabled(e.target.checked)}
+                          className="accent-[#E50914]"
+                        />
+                        {bannerEnabled ? 'Banner ON' : 'Banner OFF'}
+                      </label>
+                    </div>
+                    <input
+                      type="text"
+                      value={bannerText}
+                      onChange={(e) => setBannerText(e.target.value)}
+                      placeholder="Enter scrolling announcement text (e.g. Sankranthi Special: New movies added!)"
+                      className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white outline-none focus:border-[#E50914]"
+                    />
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-zinc-400">
+                        Syncs automatically to all users within 5 seconds.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleSaveAdminSettings}
+                        className="px-3.5 py-1.5 rounded-lg bg-[#E50914] hover:bg-red-700 text-white text-xs font-bold transition"
+                      >
+                        Save Banner to Firebase
+                      </button>
+                    </div>
+                    {saveSettingsMsg && <p className="text-xs text-emerald-400 font-semibold">{saveSettingsMsg}</p>}
+                  </div>
+
                   {/* Offer Price Manager */}
                   <div className="bg-zinc-950 border border-amber-500/30 rounded-xl p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
