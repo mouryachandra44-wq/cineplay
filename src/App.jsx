@@ -243,7 +243,7 @@ const fbListPromoCodes = async (idToken) => {
 const fbListMoviesCatalog = async (idToken) => {
   const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
     firebaseConfig.projectId
-  )}/databases/(default)/documents/artifacts/${encodeURIComponent(appId)}/public/data/movies`;
+  )}/databases/(default)/documents/artifacts/${encodeURIComponent(appId)}/public/data/movies?pageSize=100`;
   let res = await fetch(url, {
     headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
   });
@@ -2046,17 +2046,14 @@ const MovieRow = ({ title, movies, onSelect, iconType, ranked = false }) => {
 export default function App() {
   const [movies, setMovies] = useState(() => {
     try {
-      const currentHash = JSON.stringify(SAMPLE_MOVIES);
-      const savedHash = localStorage.getItem('cineplay_catalog_hash');
       const saved = localStorage.getItem('cineplay_movies');
-      if (savedHash !== currentHash || !saved) {
-        localStorage.setItem('cineplay_catalog_hash', currentHash);
-        localStorage.setItem('cineplay_movies', currentHash);
-        return SAMPLE_MOVIES;
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
       }
-      return JSON.parse(saved);
+      return [];
     } catch {
-      return SAMPLE_MOVIES;
+      return [];
     }
   });
   const [proxyUrl, setProxyUrl] = useState(() => {
@@ -2446,16 +2443,6 @@ export default function App() {
       setCopiedMsg('Copy failed');
       setTimeout(() => setCopiedMsg(''), 2500);
     }
-  };
-
-  const handleResetCatalog = () => {
-    try {
-      localStorage.removeItem('cineplay_movies');
-    } catch {}
-    setMovies(SAMPLE_MOVIES);
-    const session = getSavedSession();
-    const token = safeText(session?.idToken);
-    SAMPLE_MOVIES.forEach((m) => fbSaveMovieCatalogDoc(m, token));
   };
 
   const handleSaveAdminSettings = async () => {
@@ -3167,9 +3154,6 @@ export default function App() {
                 <div className="flex flex-wrap items-center gap-2">
                   <button onClick={handleCopyCatalog} className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 text-xs font-semibold flex items-center gap-1.5">
                     <Copy className="w-3.5 h-3.5" /> {copiedMsg || 'Copy Catalog JSON'}
-                  </button>
-                  <button onClick={handleResetCatalog} className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs flex items-center gap-1.5">
-                    <RefreshCw className="w-3.5 h-3.5" /> Reset to Default
                   </button>
                   <button onClick={() => setAdminUnlocked(false)} className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs flex items-center gap-1.5">
                     <LogOut className="w-4 h-4" /> Lock
