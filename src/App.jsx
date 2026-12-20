@@ -2890,6 +2890,18 @@ export default function App() {
                     />
                   )}
                   <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent pointer-events-none" />
+                  {!isSubscribed && (
+                    <div className="absolute bottom-4 left-4 sm:bottom-6 sm:left-6 z-10 flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setShowSubModal(true)}
+                        className="px-5 py-2 sm:px-6 sm:py-2.5 rounded-full bg-[#E50914] hover:bg-red-700 text-white text-xs sm:text-sm font-bold shadow-xl transition backdrop-blur-sm flex items-center gap-2"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        {subStatus === 'pending' ? 'Subscription Pending' : `Subscribe ₹${activePlanPrice}/mo`}
+                      </button>
+                    </div>
+                  )}
                 </div>
               </section>
             ) : (
