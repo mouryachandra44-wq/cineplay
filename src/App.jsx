@@ -838,6 +838,11 @@ const AuthModal = ({ initialMode = 'login', onClose, onAuthSuccess }) => {
           { ...safeUser, updatedAt: Date.now() },
           data.idToken
         );
+        await fbSetFirestoreDoc(
+          `artifacts/${appId}/public/data/user_directory/${encodeURIComponent(cleanEmail)}`,
+          { uid: data.localId, name: safeUser.name, email: cleanEmail, updatedAt: Date.now() },
+          data.idToken
+        );
         onAuthSuccess(safeUser);
       } else {
         const data = await fbAuthRequest('accounts:signInWithPassword', {
@@ -860,6 +865,11 @@ const AuthModal = ({ initialMode = 'login', onClose, onAuthSuccess }) => {
           avatar: safeText(remoteProfile?.avatar) || (sameUser ? safeText(saved.avatar) : '')
         };
         saveSession({ ...safeUser, idToken: data.idToken, refreshToken: data.refreshToken });
+        await fbSetFirestoreDoc(
+          `artifacts/${appId}/public/data/user_directory/${encodeURIComponent(safeUser.email.toLowerCase())}`,
+          { uid: safeUser.id, name: safeUser.name, email: safeUser.email.toLowerCase(), updatedAt: Date.now() },
+          data.idToken
+        );
         onAuthSuccess(safeUser);
       }
     } catch (err) {
@@ -946,12 +956,19 @@ const AuthModal = ({ initialMode = 'login', onClose, onAuthSuccess }) => {
                   <option value="Prefer not to say">Prefer not to say</option>
                 </select>
                 <input
-                  type="date"
+                  type={dob ? 'date' : 'text'}
                   value={dob}
+                  placeholder="Date of Birth"
+                  onFocus={(e) => {
+                    e.currentTarget.type = 'date';
+                  }}
+                  onBlur={(e) => {
+                    if (!e.currentTarget.value) e.currentTarget.type = 'text';
+                  }}
                   onChange={(e) => setDob(e.target.value)}
                   aria-label="Date of Birth"
                   title="Date of Birth"
-                  className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-[#E50914] text-sm text-white outline-none"
+                  className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-[#E50914] text-sm text-white placeholder:text-zinc-400 outline-none [color-scheme:dark]"
                 />
               </div>
             </>
@@ -2379,6 +2396,13 @@ export default function App() {
           return nextUser;
         });
         saveSession({ ...fbUser, ...nextUser });
+        if (nextUser.email) {
+          fbSetFirestoreDoc(
+            `artifacts/${appId}/public/data/user_directory/${encodeURIComponent(nextUser.email.toLowerCase())}`,
+            { uid: nextUser.id, name: nextUser.name, email: nextUser.email.toLowerCase(), updatedAt: Date.now() },
+            token
+          ).catch(() => {});
+        }
       } catch {}
     };
 
@@ -3059,6 +3083,29 @@ export default function App() {
         targetEmail = safeText(existing.userEmail || targetEmail);
       }
 
+      if (!targetUid && targetInput.includes('@')) {
+        const dirEntry = await fbGetFirestoreDoc(
+          `artifacts/${appId}/public/data/user_directory/${encodeURIComponent(cleanLower)}`,
+          token
+        ).catch(() => null);
+        if (dirEntry?.uid) {
+          targetUid = safeText(dirEntry.uid);
+          targetName = safeText(dirEntry.name || targetName);
+          targetEmail = safeText(dirEntry.email || targetEmail);
+        }
+      }
+
+      if (!targetUid && targetInput.includes('@')) {
+        const chatMatch = adminChatThreads.find(
+          (t) => t.userEmail && t.userEmail.toLowerCase() === cleanLower
+        );
+        if (chatMatch?.uid) {
+          targetUid = chatMatch.uid;
+          targetName = safeText(chatMatch.userName || targetName);
+          targetEmail = safeText(chatMatch.userEmail || targetEmail);
+        }
+      }
+
       if (!targetUid) {
         const usersUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
           firebaseConfig.projectId
@@ -3619,15 +3666,26 @@ export default function App() {
                   Please create an account or log in to browse movies, resume playback, and manage your rentals.
                 </p>
               </div>
-              <button
-                onClick={() => {
-                  setAuthModalMode('login');
-                  setShowAuthModal(true);
-                }}
-                className="w-full py-3 rounded-full bg-[#E50914] hover:bg-red-700 text-white font-bold text-sm sm:text-base transition shadow-lg"
-              >
-                Sign In / Create Account
-              </button>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <button
+                  onClick={() => {
+                    setAuthModalMode('login');
+                    setShowAuthModal(true);
+                  }}
+                  className="flex-1 py-3 rounded-full bg-[#E50914] hover:bg-red-700 text-white font-bold text-sm sm:text-base transition shadow-lg"
+                >
+                  Sign In
+                </button>
+                <button
+                  onClick={() => {
+                    setAuthModalMode('signup');
+                    setShowAuthModal(true);
+                  }}
+                  className="flex-1 py-3 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold text-sm sm:text-base transition"
+                >
+                  Create Account
+                </button>
+              </div>
             </div>
           </main>
         )
