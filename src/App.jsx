@@ -2111,6 +2111,9 @@ export default function App() {
   const [offerValidUntil, setOfferValidUntil] = useState('');
   const [bannerEnabled, setBannerEnabled] = useState(false);
   const [bannerText, setBannerText] = useState('');
+  const [imageBannerEnabled, setImageBannerEnabled] = useState(false);
+  const [imageBannerUrl, setImageBannerUrl] = useState('');
+  const [imageBannerLink, setImageBannerLink] = useState('');
   const [saveSettingsMsg, setSaveSettingsMsg] = useState('');
   const [movieSaveMsg, setMovieSaveMsg] = useState('');
   const [view, setView] = useState('home');
@@ -2334,6 +2337,9 @@ export default function App() {
         if (typeof doc.offerValidUntil === 'string') setOfferValidUntil(doc.offerValidUntil);
         if (typeof doc.bannerEnabled === 'boolean') setBannerEnabled(doc.bannerEnabled);
         if (typeof doc.bannerText === 'string') setBannerText(doc.bannerText);
+        if (typeof doc.imageBannerEnabled === 'boolean') setImageBannerEnabled(doc.imageBannerEnabled);
+        if (typeof doc.imageBannerUrl === 'string') setImageBannerUrl(doc.imageBannerUrl);
+        if (typeof doc.imageBannerLink === 'string') setImageBannerLink(doc.imageBannerLink);
       }
       const promos = await fbListPromoCodes(token).catch(() => []);
       if (!cancelled && Array.isArray(promos)) {
@@ -2507,6 +2513,9 @@ export default function App() {
         offerValidUntil: offerValidUntil.trim(),
         bannerEnabled: Boolean(bannerEnabled),
         bannerText: bannerText.trim(),
+        imageBannerEnabled: Boolean(imageBannerEnabled),
+        imageBannerUrl: imageBannerUrl.trim(),
+        imageBannerLink: imageBannerLink.trim(),
         updatedAt: Date.now()
       },
       token
@@ -2849,6 +2858,34 @@ export default function App() {
           <div className="animate-cineplay-marquee px-4">
             {bannerText}
           </div>
+        </div>
+      )}
+
+      {/* ==================== SPECIAL OCCASION IMAGE BANNER ==================== */}
+      {view === 'home' && canBrowseHome && imageBannerEnabled && imageBannerUrl.trim() && (
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-8 pt-4 relative z-20">
+          {imageBannerLink.trim() ? (
+            <a
+              href={imageBannerLink.trim()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block rounded-2xl overflow-hidden border border-white/15 shadow-2xl hover:opacity-95 transition"
+            >
+              <img
+                src={imageBannerUrl.trim()}
+                alt="Special Occasion Banner"
+                className="w-full max-h-56 sm:max-h-72 object-cover"
+              />
+            </a>
+          ) : (
+            <div className="rounded-2xl overflow-hidden border border-white/15 shadow-2xl">
+              <img
+                src={imageBannerUrl.trim()}
+                alt="Special Occasion Banner"
+                className="w-full max-h-56 sm:max-h-72 object-cover"
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -3633,6 +3670,63 @@ export default function App() {
                         className="px-3.5 py-1.5 rounded-lg bg-[#E50914] hover:bg-red-700 text-white text-xs font-bold transition"
                       >
                         Save Banner to Firebase
+                      </button>
+                    </div>
+                    {saveSettingsMsg && <p className="text-xs text-emerald-400 font-semibold">{saveSettingsMsg}</p>}
+                  </div>
+
+                  {/* Special Occasion Image Banner Manager */}
+                  <div className="bg-zinc-950 border border-purple-500/40 rounded-xl p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold text-purple-400">Special Occasion Image Banner (Real-time)</h3>
+                        <p className="text-xs text-zinc-400">
+                          Show a festival or special offer image banner on the Home screen for all users.
+                        </p>
+                      </div>
+                      <label className="flex items-center gap-2 text-xs font-bold text-white cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={imageBannerEnabled}
+                          onChange={(e) => setImageBannerEnabled(e.target.checked)}
+                          className="accent-purple-400"
+                        />
+                        {imageBannerEnabled ? 'Image Banner ON' : 'Image Banner OFF'}
+                      </label>
+                    </div>
+                    <input
+                      type="url"
+                      value={imageBannerUrl}
+                      onChange={(e) => setImageBannerUrl(e.target.value)}
+                      placeholder="Banner Image URL (e.g. https://example.com/sankranthi-banner.jpg)"
+                      className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white outline-none focus:border-purple-400"
+                    />
+                    <input
+                      type="url"
+                      value={imageBannerLink}
+                      onChange={(e) => setImageBannerLink(e.target.value)}
+                      placeholder="Optional Click Link URL (leave empty if not clickable)"
+                      className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white outline-none focus:border-purple-400"
+                    />
+                    {imageBannerUrl.trim() && (
+                      <div className="rounded-xl overflow-hidden border border-zinc-800 bg-black">
+                        <img
+                          src={imageBannerUrl.trim()}
+                          alt="Banner Preview"
+                          className="w-full max-h-36 object-cover"
+                        />
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-zinc-400">
+                        Syncs automatically to all users within 5 seconds.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleSaveAdminSettings}
+                        className="px-3.5 py-1.5 rounded-lg bg-purple-500 hover:bg-purple-400 text-white text-xs font-bold transition"
+                      >
+                        Save Image Banner to Firebase
                       </button>
                     </div>
                     {saveSettingsMsg && <p className="text-xs text-emerald-400 font-semibold">{saveSettingsMsg}</p>}
