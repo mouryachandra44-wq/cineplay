@@ -2141,6 +2141,11 @@ export default function App() {
       : null;
   });
   const [avatarSaveMsg, setAvatarSaveMsg] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordMsg, setPasswordMsg] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [updatingPassword, setUpdatingPassword] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authModalMode, setAuthModalMode] = useState('login');
   const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -2289,6 +2294,56 @@ export default function App() {
       img.src = String(reader.result || '');
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    setPasswordMsg('');
+    setPasswordError('');
+    if (!newPassword.trim() || newPassword.length < 6) {
+      setPasswordError('New password must be at least 6 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('Passwords do not match.');
+      return;
+    }
+    const session = getSavedSession();
+    const idToken = safeText(session?.idToken);
+    if (!idToken) {
+      setPasswordError('Please sign in again to change your password.');
+      return;
+    }
+    setUpdatingPassword(true);
+    try {
+      const data = await fbAuthRequest('accounts:update', {
+        idToken,
+        password: newPassword,
+        returnSecureToken: true
+      });
+      if (data?.idToken) {
+        const nextSession = {
+          ...session,
+          idToken: data.idToken,
+          refreshToken: data.refreshToken || session.refreshToken
+        };
+        saveSession(nextSession);
+        setFbUser(nextSession);
+      }
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordMsg('Password updated successfully!');
+      setTimeout(() => setPasswordMsg(''), 3500);
+    } catch (err) {
+      const msg = String(err?.message || '');
+      if (msg.includes('CREDENTIAL_TOO_OLD_LOGIN_AGAIN') || msg.includes('INVALID_ID_TOKEN') || msg.includes('TOKEN_EXPIRED')) {
+        setPasswordError('Session expired. Please sign out and sign in again to change your password.');
+      } else {
+        setPasswordError(msg || 'Failed to update password.');
+      }
+    } finally {
+      setUpdatingPassword(false);
+    }
   };
 
   const heroSectionRef = useRef(null);
@@ -3319,6 +3374,38 @@ export default function App() {
                   <p className="text-base font-bold text-white">{currentUser.dob || 'Not set'}</p>
                 </div>
               </div>
+
+              <form onSubmit={handleChangePassword} className="bg-[#181818] border border-white/10 rounded-2xl p-6 space-y-4">
+                <div>
+                  <h2 className="text-base font-bold text-white">Change Password</h2>
+                  <p className="text-xs text-zinc-400">Update your CinePlay account password (minimum 6 characters).</p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    type="password"
+                    placeholder="New Password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-[#E50914] text-sm text-white outline-none"
+                  />
+                  <input
+                    type="password"
+                    placeholder="Confirm New Password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-[#E50914] text-sm text-white outline-none"
+                  />
+                </div>
+                {passwordError && <p className="text-xs text-red-400 font-medium">{passwordError}</p>}
+                {passwordMsg && <p className="text-xs text-emerald-400 font-medium">{passwordMsg}</p>}
+                <button
+                  type="submit"
+                  disabled={updatingPassword}
+                  className="px-5 py-2.5 rounded-full bg-[#E50914] hover:bg-red-700 disabled:opacity-60 text-white text-xs font-bold transition"
+                >
+                  {updatingPassword ? 'Updating...' : 'Update Password'}
+                </button>
+              </form>
             </>
           )}
         </main>
