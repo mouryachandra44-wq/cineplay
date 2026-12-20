@@ -2276,6 +2276,11 @@ export default function App() {
     const checkHash = () => {
       if (window.location.hash === '#admin') {
         setView('admin');
+      } else if (window.location.hash === '#test') {
+        setView('home');
+        setTestPinInput('');
+        setTestPinError('');
+        setShowTestPinModal(true);
       }
     };
     checkHash();
