@@ -409,6 +409,80 @@ const fbDeletePromoCode = async (code, idToken) => {
   }).catch(() => {});
 };
 
+// ==================== SUPPORT CHAT HELPERS (FIREBASE REST) ====================
+const fbListChatThreads = async (idToken) => {
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId
+  )}/databases/(default)/documents/artifacts/${encodeURIComponent(appId)}/public/data/support_chats?pageSize=100`;
+  let res = await fetch(url, {
+    headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
+  });
+  if (!res.ok && idToken) res = await fetch(url);
+  if (!res.ok) return [];
+  const data = await res.json();
+  return (data.documents || []).map((d) => {
+    const f = d.fields || {};
+    return {
+      uid: safeText(f.uid?.stringValue || d.name.split('/').pop()),
+      userName: safeText(f.userName?.stringValue || 'User'),
+      userEmail: safeText(f.userEmail?.stringValue || ''),
+      lastMessage: safeText(f.lastMessage?.stringValue || ''),
+      updatedAt: Number(f.updatedAt?.integerValue ?? f.updatedAt?.doubleValue ?? 0)
+    };
+  });
+};
+
+const fbListChatMessages = async (uid, idToken) => {
+  if (!uid) return [];
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId
+  )}/databases/(default)/documents/artifacts/${encodeURIComponent(appId)}/public/data/support_chats/${encodeURIComponent(uid)}/messages?pageSize=200`;
+  let res = await fetch(url, {
+    headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
+  });
+  if (!res.ok && idToken) res = await fetch(url);
+  if (!res.ok) return [];
+  const data = await res.json();
+  const list = (data.documents || []).map((d) => {
+    const f = d.fields || {};
+    return {
+      id: d.name.split('/').pop(),
+      sender: safeText(f.sender?.stringValue || 'user'),
+      text: safeText(f.text?.stringValue || ''),
+      createdAt: Number(f.createdAt?.integerValue ?? f.createdAt?.doubleValue ?? 0)
+    };
+  });
+  list.sort((a, b) => a.createdAt - b.createdAt);
+  return list;
+};
+
+const fbSendChatMessage = async (uid, sender, text, userMeta, idToken) => {
+  const cleanText = safeText(text).trim();
+  if (!uid || !cleanText) return false;
+  const now = Date.now();
+  const msgId = `msg_${now}_${Math.floor(Math.random() * 1000)}`;
+  await fbSetFirestoreDoc(
+    `artifacts/${appId}/public/data/support_chats/${encodeURIComponent(uid)}`,
+    {
+      uid: safeText(uid),
+      userName: safeText(userMeta?.name || 'User'),
+      userEmail: safeText(userMeta?.email || ''),
+      lastMessage: cleanText,
+      updatedAt: now
+    },
+    idToken
+  );
+  return fbSetFirestoreDoc(
+    `artifacts/${appId}/public/data/support_chats/${encodeURIComponent(uid)}/messages/${encodeURIComponent(msgId)}`,
+    {
+      sender: safeText(sender),
+      text: cleanText,
+      createdAt: now
+    },
+    idToken
+  );
+};
+
 // ==================== INLINE SVG ICONS ====================
 const Play = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -578,6 +652,11 @@ const UserIcon = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
     <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
     <circle cx="12" cy="7" r="4" />
+  </svg>
+);
+const MessageCircle = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
   </svg>
 );
 
@@ -2168,6 +2247,13 @@ export default function App() {
   const [imageBannerLink, setImageBannerLink] = useState('');
   const [recentBadgeDefault, setRecentBadgeDefault] = useState('Recently Added');
   const [chatEnabled, setChatEnabled] = useState(true);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [userChatInput, setUserChatInput] = useState('');
+  const [userChatMessages, setUserChatMessages] = useState([]);
+  const [adminChatThreads, setAdminChatThreads] = useState([]);
+  const [selectedChatUid, setSelectedChatUid] = useState('');
+  const [adminChatMessages, setAdminChatMessages] = useState([]);
+  const [adminChatInput, setAdminChatInput] = useState('');
   const [saveSettingsMsg, setSaveSettingsMsg] = useState('');
   const [movieSaveMsg, setMovieSaveMsg] = useState('');
   const [view, setView] = useState('home');
@@ -2571,22 +2657,27 @@ export default function App() {
     return list;
   }, [activeMovies, searchQuery, filterLang, filterGenre, filterYear, sortBy]);
 
-  useEffect(() => {
-    setHeroPreviewReady(false);
-    setHeroPreviewEnded(false);
-    setHeroMuted(true);
-    heroStartOffsetRef.current = 0;
-  }, [heroPreviewUrl]);
-
-  // Auto-unmute home hero preview on first user interaction
+  // Auto-unmute home hero preview on first user interaction (without pausing)
   useEffect(() => {
     const unmuteOnInteract = () => {
       const vid = heroVideoRef.current;
       if (!vid || heroPreviewEnded) return;
-      vid.muted = false;
-      vid.volume = 1;
-      setHeroMuted(false);
-      vid.play().catch(() => {});
+      try {
+        vid.muted = false;
+        vid.volume = 1;
+        setHeroMuted(false);
+        if (vid.paused) {
+          const p = vid.play();
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => {
+              // If browser blocks unmuted play, revert to muted and keep playing
+              vid.muted = true;
+              setHeroMuted(true);
+              vid.play().catch(() => {});
+            });
+          }
+        }
+      } catch {}
     };
     window.addEventListener('pointerdown', unmuteOnInteract, { once: true });
     window.addEventListener('touchstart', unmuteOnInteract, { once: true });
@@ -2814,6 +2905,90 @@ export default function App() {
     const interval = setInterval(loadSubRequests, 5000);
     return () => clearInterval(interval);
   }, [adminUnlocked]);
+
+  // Poll user chat messages when chat drawer is open
+  useEffect(() => {
+    if (!currentUser?.id || !chatOpen) return;
+    let cancelled = false;
+    const load = async () => {
+      const session = getSavedSession();
+      const msgs = await fbListChatMessages(currentUser.id, safeText(session?.idToken)).catch(() => []);
+      if (!cancelled) setUserChatMessages(msgs);
+    };
+    load();
+    const interval = setInterval(load, 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [currentUser?.id, chatOpen]);
+
+  // Poll admin chat threads when Admin is unlocked
+  useEffect(() => {
+    if (!adminUnlocked) return;
+    let cancelled = false;
+    const loadThreads = async () => {
+      const session = getSavedSession();
+      const threads = await fbListChatThreads(safeText(session?.idToken)).catch(() => []);
+      threads.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      if (!cancelled) {
+        setAdminChatThreads(threads);
+        if (!selectedChatUid && threads.length > 0) setSelectedChatUid(threads[0].uid);
+      }
+    };
+    loadThreads();
+    const interval = setInterval(loadThreads, 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [adminUnlocked, selectedChatUid]);
+
+  // Poll selected thread messages in Admin Chat tab
+  useEffect(() => {
+    if (!adminUnlocked || adminTab !== 'chat' || !selectedChatUid) return;
+    let cancelled = false;
+    const loadMsgs = async () => {
+      const session = getSavedSession();
+      const msgs = await fbListChatMessages(selectedChatUid, safeText(session?.idToken)).catch(() => []);
+      if (!cancelled) setAdminChatMessages(msgs);
+    };
+    loadMsgs();
+    const interval = setInterval(loadMsgs, 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [adminUnlocked, adminTab, selectedChatUid]);
+
+  const handleSendUserChat = async (e) => {
+    e.preventDefault();
+    const text = userChatInput.trim();
+    if (!text || !currentUser?.id) return;
+    setUserChatInput('');
+    const session = getSavedSession();
+    await fbSendChatMessage(currentUser.id, 'user', text, currentUser, safeText(session?.idToken));
+    const msgs = await fbListChatMessages(currentUser.id, safeText(session?.idToken)).catch(() => []);
+    setUserChatMessages(msgs);
+  };
+
+  const handleSendAdminChat = async (e) => {
+    e.preventDefault();
+    const text = adminChatInput.trim();
+    if (!text || !selectedChatUid) return;
+    setAdminChatInput('');
+    const session = getSavedSession();
+    const thread = adminChatThreads.find((t) => t.uid === selectedChatUid);
+    await fbSendChatMessage(
+      selectedChatUid,
+      'admin',
+      text,
+      { name: thread?.userName || 'User', email: thread?.userEmail || '' },
+      safeText(session?.idToken)
+    );
+    const msgs = await fbListChatMessages(selectedChatUid, safeText(session?.idToken)).catch(() => []);
+    setAdminChatMessages(msgs);
+  };
 
   const handleReviewSub = async (req, decision, customDays = MONTHLY_PLAN_DAYS) => {
     const session = getSavedSession();
@@ -3662,12 +3837,12 @@ export default function App() {
                   </button>
                 </div>
               </div>
-
-              {/* 3 SECTION TABS */}
+              {/* 4 SECTION TABS */}
               <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-zinc-950 border border-zinc-800">
                 {[
                   { id: 'movies', label: 'Movies', count: movies.length },
                   { id: 'subscriptions', label: 'Subscriptions', count: pendingSubCount, alert: pendingSubCount > 0 },
+                  { id: 'chat', label: 'Chat', count: adminChatThreads.length },
                   { id: 'settings', label: 'Settings', count: 0 }
                 ].map((tab) => (
                   <button
@@ -3809,214 +3984,85 @@ export default function App() {
                 </div>
               )}
 
-              {/* TAB 2: SUBSCRIPTIONS */}
-              {adminTab === 'subscriptions' && (
-                <div className="space-y-6">
-                  {/* Manual Activate Subscription (for users who forgot to submit UTR) */}
-                  <div className="bg-zinc-950 border border-amber-500/30 rounded-2xl p-4 sm:p-5 space-y-3">
-                    <div>
-                      <h2 className="text-base font-bold text-amber-400">Manual Activate Subscription</h2>
-                      <p className="text-xs text-zinc-400">
-                        Forgot to submit UTR? Enter the user&apos;s registered Email (or UID) to activate their plan directly.
+              {/* TAB 3: CHAT */}
+              {adminTab === 'chat' && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden min-h-[460px]">
+                  <div className="border-r border-zinc-800 divide-y divide-zinc-900 overflow-y-auto max-h-[520px]">
+                    <div className="p-3.5 text-xs font-bold text-zinc-300 bg-zinc-900/60">
+                      User Chats ({adminChatThreads.length})
+                    </div>
+                    {adminChatThreads.length === 0 ? (
+                      <div className="p-4 text-xs text-zinc-500">No chat messages yet.</div>
+                    ) : (
+                      adminChatThreads.map((t) => (
+                        <button
+                          key={t.uid}
+                          type="button"
+                          onClick={() => setSelectedChatUid(t.uid)}
+                          className={`w-full text-left p-3.5 transition ${
+                            selectedChatUid === t.uid ? 'bg-[#E50914]/15 border-l-2 border-[#E50914]' : 'hover:bg-white/5'
+                          }`}
+                        >
+                          <p className="text-sm font-semibold text-white truncate">{safeText(t.userName)}</p>
+                          <p className="text-[11px] text-zinc-400 truncate">{safeText(t.userEmail || t.uid)}</p>
+                          <p className="text-[11px] text-zinc-300 truncate mt-1">{safeText(t.lastMessage)}</p>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                  <div className="md:col-span-2 flex flex-col justify-between min-h-[420px]">
+                    <div className="p-3.5 border-b border-zinc-800 bg-zinc-900/40">
+                      <p className="text-sm font-bold text-white">
+                        {selectedChatUid
+                          ? safeText(adminChatThreads.find((t) => t.uid === selectedChatUid)?.userName || selectedChatUid)
+                          : 'Select a user thread'}
                       </p>
                     </div>
-                    <form onSubmit={handleManualActivateSub} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <div className="flex-1 p-4 space-y-2.5 overflow-y-auto max-h-[360px]">
+                      {!selectedChatUid ? (
+                        <p className="text-xs text-zinc-500">Choose a conversation on the left to reply.</p>
+                      ) : adminChatMessages.length === 0 ? (
+                        <p className="text-xs text-zinc-500">No messages in this thread yet.</p>
+                      ) : (
+                        adminChatMessages.map((m) => (
+                          <div
+                            key={m.id}
+                            className={`flex ${m.sender === 'admin' ? 'justify-end' : 'justify-start'}`}
+                          >
+                            <div
+                              className={`max-w-[78%] px-3.5 py-2 rounded-2xl text-xs ${
+                                m.sender === 'admin'
+                                  ? 'bg-[#E50914] text-white rounded-br-sm'
+                                  : 'bg-zinc-800 text-zinc-100 rounded-bl-sm'
+                              }`}
+                            >
+                              {safeText(m.text)}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                    <form onSubmit={handleSendAdminChat} className="p-3 border-t border-zinc-800 flex gap-2">
                       <input
                         type="text"
-                        required
-                        value={manualSubEmail}
-                        onChange={(e) => setManualSubEmail(e.target.value)}
-                        placeholder="User Email or UID"
-                        className="sm:col-span-5 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white outline-none focus:border-amber-400"
-                      />
-                      <input
-                        type="number"
-                        min="1"
-                        required
-                        value={manualSubDays}
-                        onChange={(e) => setManualSubDays(e.target.value)}
-                        placeholder="Days"
-                        title="Subscription Days"
-                        className="sm:col-span-2 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white outline-none focus:border-amber-400"
-                      />
-                      <input
-                        type="text"
-                        value={manualSubNote}
-                        onChange={(e) => setManualSubNote(e.target.value)}
-                        placeholder="UTR / Note (Optional)"
-                        className="sm:col-span-3 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white outline-none focus:border-amber-400"
+                        value={adminChatInput}
+                        onChange={(e) => setAdminChatInput(e.target.value)}
+                        placeholder="Type reply to user..."
+                        className="flex-1 px-3.5 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-white outline-none focus:border-[#E50914]"
                       />
                       <button
                         type="submit"
-                        disabled={manualSubLoading}
-                        className="sm:col-span-2 px-3 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-black text-xs font-bold transition"
+                        disabled={!selectedChatUid}
+                        className="px-4 py-2 rounded-xl bg-[#E50914] hover:bg-red-700 disabled:opacity-50 text-white text-xs font-bold"
                       >
-                        {manualSubLoading ? 'Activating...' : 'Activate'}
+                        Send
                       </button>
                     </form>
-                    {manualSubMsg && (
-                      <p className={`text-xs font-semibold ${manualSubMsg.startsWith('Activated') ? 'text-emerald-400' : 'text-red-400'}`}>
-                        {manualSubMsg}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden divide-y divide-zinc-900">
-                    <div className="p-4 flex items-center justify-between gap-4">
-                      <div>
-                        <h2 className="text-base font-bold text-white">Pending / Rejected Requests (₹{MONTHLY_PLAN_PRICE}/mo)</h2>
-                        <p className="text-xs text-zinc-400">Verify UTR in your UPI app before approving 30-day access.</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={loadSubRequests}
-                        className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-xs text-zinc-200 flex items-center gap-1.5"
-                      >
-                        <RefreshCw className={`w-3.5 h-3.5 ${loadingSubRequests ? 'animate-spin' : ''}`} /> Refresh
-                      </button>
-                    </div>
-                    {subRequests.filter((r) => r.status !== 'approved').length === 0 ? (
-                      <div className="p-4 text-xs text-zinc-400">No pending or rejected subscription requests.</div>
-                    ) : (
-                      subRequests
-                        .filter((r) => r.status !== 'approved')
-                        .map((req) => (
-                          <div key={req.docId} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div className="space-y-0.5 min-w-0">
-                              <p className="text-sm font-semibold text-white truncate">
-                                {req.userName || 'User'} <span className="text-xs text-zinc-400 font-normal">({req.userEmail || req.uid})</span>
-                              </p>
-                              <p className="text-xs text-zinc-400 break-all">
-                                ₹{req.amount} ({MONTHLY_PLAN_DAYS}d) • UTR: <span className="font-mono text-amber-300">{req.utrRef || '—'}</span>
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <span className={`px-2 py-1 rounded text-[11px] font-bold uppercase ${req.status === 'rejected' ? 'bg-red-500/20 text-red-300' : 'bg-amber-500/20 text-amber-300'}`}>
-                                {req.status}
-                              </span>
-                              <button type="button" onClick={() => handleReviewSub(req, 'approved')} className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold">
-                                Approve (30d)
-                              </button>
-                              {req.status !== 'rejected' && (
-                                <button type="button" onClick={() => handleReviewSub(req, 'rejected')} className="px-3 py-1.5 rounded-lg bg-red-900/70 hover:bg-red-800 text-red-200 text-xs font-bold">
-                                  Reject
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        ))
-                    )}
-                  </div>
-
-                  <div className="bg-zinc-950 border border-emerald-500/30 rounded-2xl overflow-hidden divide-y divide-zinc-900">
-                    <div className="p-4 flex items-center justify-between gap-4">
-                      <div>
-                        <h2 className="text-base font-bold text-emerald-400">
-                          Active Subscribers ({subRequests.filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) > 0).length})
-                        </h2>
-                        <p className="text-xs text-zinc-400">Users with active ₹{MONTHLY_PLAN_PRICE}/mo plans. Edit days left anytime.</p>
-                      </div>
-                    </div>
-                    {subRequests.filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) > 0).length === 0 ? (
-                      <div className="p-4 text-xs text-zinc-400">No active subscribers yet.</div>
-                    ) : (
-                      subRequests
-                        .filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) > 0)
-                        .map((req) => {
-                          const daysLeft = getSubRemainingDays(req.expiry);
-                          const inputVal = editSubDaysMap[req.docId] ?? String(daysLeft);
-                          return (
-                            <div key={req.docId} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                              <div className="space-y-0.5 min-w-0">
-                                <p className="text-sm font-semibold text-white truncate">
-                                  {req.userName || 'User'} <span className="text-xs text-zinc-400 font-normal">({req.userEmail || req.uid})</span>
-                                </p>
-                                <p className="text-xs text-zinc-400 break-all">
-                                  ₹{req.amount} • UTR: <span className="font-mono text-zinc-300">{req.utrRef || '—'}</span> •{' '}
-                                  <span className="text-emerald-400 font-semibold">{daysLeft}d left</span> (Expires {formatDate(req.expiry)})
-                                </p>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                                <input
-                                  type="number"
-                                  min="0"
-                                  value={inputVal}
-                                  onChange={(e) =>
-                                    setEditSubDaysMap((prev) => ({ ...prev, [req.docId]: e.target.value }))
-                                  }
-                                  className="w-16 px-2 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-xs text-white text-center outline-none focus:border-emerald-400"
-                                  title="Set remaining days"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => handleReviewSub(req, 'approved', Number(inputVal))}
-                                  className="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold"
-                                >
-                                  Save Days
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleReviewSub(req, 'rejected')}
-                                  className="px-3 py-1.5 rounded-lg bg-red-900/70 hover:bg-red-800 text-red-200 text-xs font-bold"
-                                >
-                                  Revoke
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })
-                    )}
-                  </div>
-
-                  <div className="bg-zinc-950 border border-amber-500/30 rounded-2xl overflow-hidden divide-y divide-zinc-900">
-                    <div className="p-4 flex items-center justify-between gap-4">
-                      <div>
-                        <h2 className="text-base font-bold text-amber-400">
-                          Expired Subscriptions ({subRequests.filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) <= 0).length})
-                        </h2>
-                        <p className="text-xs text-zinc-400">Users whose plan has expired. Renew for 30 days or set custom days.</p>
-                      </div>
-                    </div>
-                    {subRequests.filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) <= 0).length === 0 ? (
-                      <div className="p-4 text-xs text-zinc-400">No expired subscriptions.</div>
-                    ) : (
-                      subRequests
-                        .filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) <= 0)
-                        .map((req) => (
-                          <div key={req.docId} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div className="space-y-0.5 min-w-0">
-                              <p className="text-sm font-semibold text-white truncate">
-                                {req.userName || 'User'} <span className="text-xs text-zinc-400 font-normal">({req.userEmail || req.uid})</span>
-                              </p>
-                              <p className="text-xs text-zinc-400 break-all">
-                                ₹{req.amount} • UTR: <span className="font-mono text-zinc-300">{req.utrRef || '—'}</span> •{' '}
-                                <span className="text-red-400 font-semibold">Expired</span> ({formatDate(req.expiry)})
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => handleReviewSub(req, 'approved', MONTHLY_PLAN_DAYS)}
-                                className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-black text-xs font-bold"
-                              >
-                                Renew (30d)
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleReviewSub(req, 'rejected')}
-                                className="px-3 py-1.5 rounded-lg bg-red-900/70 hover:bg-red-800 text-red-200 text-xs font-bold"
-                              >
-                                Remove
-                              </button>
-                            </div>
-                          </div>
-                        ))
-                    )}
                   </div>
                 </div>
               )}
 
-              {/* TAB 3: SETTINGS */}
+              {/* TAB 4: SETTINGS */}
               {adminTab === 'settings' && (
                 <div className="space-y-6">
                   {/* Offer Price Manager */}
@@ -4407,6 +4453,76 @@ export default function App() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* ==================== FLOATING USER ↔ ADMIN CHAT WIDGET ==================== */}
+      {view === 'home' && currentUser && chatEnabled && !playingData && (
+        <div className="fixed bottom-5 right-5 z-40">
+          {chatOpen ? (
+            <div className="w-80 sm:w-96 bg-[#181818] border border-zinc-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+              <div className="px-4 py-3 bg-[#E50914] text-white flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <MessageCircle className="w-4 h-4" />
+                  <span className="text-sm font-bold">Chat with Admin</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setChatOpen(false)}
+                  className="p-1 rounded-full hover:bg-white/20 transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="h-64 p-3.5 space-y-2 overflow-y-auto bg-[#111113]">
+                {userChatMessages.length === 0 ? (
+                  <p className="text-xs text-zinc-500 text-center mt-10">
+                    Hi {safeText(currentUser.name || 'there')}! Send a message to CinePlay Admin.
+                  </p>
+                ) : (
+                  userChatMessages.map((m) => (
+                    <div
+                      key={m.id}
+                      className={`flex ${m.sender === 'user' ? 'justify-end' : 'justify-start'}`}
+                    >
+                      <div
+                        className={`max-w-[80%] px-3 py-2 rounded-2xl text-xs ${
+                          m.sender === 'user'
+                            ? 'bg-[#E50914] text-white rounded-br-sm'
+                            : 'bg-zinc-800 text-zinc-100 rounded-bl-sm'
+                        }`}
+                      >
+                        {safeText(m.text)}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+              <form onSubmit={handleSendUserChat} className="p-2.5 border-t border-zinc-800 flex gap-2 bg-[#181818]">
+                <input
+                  type="text"
+                  value={userChatInput}
+                  onChange={(e) => setUserChatInput(e.target.value)}
+                  placeholder="Type your message..."
+                  className="flex-1 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-white outline-none focus:border-[#E50914]"
+                />
+                <button
+                  type="submit"
+                  className="px-3.5 py-2 rounded-xl bg-[#E50914] hover:bg-red-700 text-white text-xs font-bold"
+                >
+                  Send
+                </button>
+              </form>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setChatOpen(true)}
+              className="px-4 py-3 rounded-full bg-[#E50914] hover:bg-red-700 text-white text-xs sm:text-sm font-bold shadow-2xl flex items-center gap-2 transition"
+            >
+              <MessageCircle className="w-4 h-4" /> Chat with Admin
+            </button>
+          )}
         </div>
       )}
     </div>
