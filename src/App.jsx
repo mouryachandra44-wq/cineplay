@@ -2046,18 +2046,18 @@ const MovieCard = ({ movie, idx, ranked, onSelect, defaultRecentLabel = 'Recentl
               </div>
             )}
             {movie.logo && (
-        <img
-          src={movie.logo}
-          alt={movie.title}
-          className="absolute bottom-2.5 left-3 z-10 max-h-11 max-w-[65%] object-contain drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)] pointer-events-none"
-        />
-      )}
-      {movie.recentlyAdded && (
-        <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 px-2.5 py-0.5 rounded bg-[#E50914] text-white text-[10px] font-black uppercase tracking-wider shadow-lg pointer-events-none whitespace-nowrap">
-          {movie.recentlyAddedLabel || 'Recently Added'}
-        </div>
-      )}
-      {isReady && (
+              <img
+                src={movie.logo}
+                alt={movie.title}
+                className="absolute bottom-2.5 left-3 z-10 max-h-11 max-w-[65%] object-contain drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)] pointer-events-none"
+              />
+            )}
+            {movie.recentlyAdded && (
+              <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 px-2.5 py-0.5 rounded bg-[#E50914] text-white text-[10px] font-black uppercase tracking-wider shadow-lg pointer-events-none whitespace-nowrap">
+                {movie.recentlyAddedLabel || 'Recently Added'}
+              </div>
+            )}
+            {isReady && (
               <button
                 type="button"
                 onClick={(e) => {
@@ -2167,6 +2167,7 @@ export default function App() {
   const [imageBannerUrl, setImageBannerUrl] = useState('');
   const [imageBannerLink, setImageBannerLink] = useState('');
   const [recentBadgeDefault, setRecentBadgeDefault] = useState('Recently Added');
+  const [chatEnabled, setChatEnabled] = useState(true);
   const [saveSettingsMsg, setSaveSettingsMsg] = useState('');
   const [movieSaveMsg, setMovieSaveMsg] = useState('');
   const [view, setView] = useState('home');
@@ -2407,7 +2408,7 @@ export default function App() {
   const heroStartOffsetRef = useRef(0);
   const [heroPreviewReady, setHeroPreviewReady] = useState(false);
   const [heroPreviewEnded, setHeroPreviewEnded] = useState(false);
-  const [heroMuted, setHeroMuted] = useState(false);
+  const [heroMuted, setHeroMuted] = useState(true);
   const [heroInView, setHeroInView] = useState(true);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -2501,6 +2502,7 @@ export default function App() {
         if (typeof doc.recentBadgeDefault === 'string' && doc.recentBadgeDefault.trim()) {
           setRecentBadgeDefault(doc.recentBadgeDefault.trim());
         }
+        if (typeof doc.chatEnabled === 'boolean') setChatEnabled(doc.chatEnabled);
       }
       const promos = await fbListPromoCodes(token).catch(() => []);
       if (!cancelled && Array.isArray(promos)) {
@@ -2572,9 +2574,29 @@ export default function App() {
   useEffect(() => {
     setHeroPreviewReady(false);
     setHeroPreviewEnded(false);
-    setHeroMuted(false);
+    setHeroMuted(true);
     heroStartOffsetRef.current = 0;
   }, [heroPreviewUrl]);
+
+  // Auto-unmute home hero preview on first user interaction
+  useEffect(() => {
+    const unmuteOnInteract = () => {
+      const vid = heroVideoRef.current;
+      if (!vid || heroPreviewEnded) return;
+      vid.muted = false;
+      vid.volume = 1;
+      setHeroMuted(false);
+      vid.play().catch(() => {});
+    };
+    window.addEventListener('pointerdown', unmuteOnInteract, { once: true });
+    window.addEventListener('touchstart', unmuteOnInteract, { once: true });
+    window.addEventListener('keydown', unmuteOnInteract, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unmuteOnInteract);
+      window.removeEventListener('touchstart', unmuteOnInteract);
+      window.removeEventListener('keydown', unmuteOnInteract);
+    };
+  }, [heroPreviewUrl, heroPreviewEnded]);
 
   useEffect(() => {
     const el = heroSectionRef.current;
@@ -2683,6 +2705,7 @@ export default function App() {
         imageBannerUrl: imageBannerUrl.trim(),
         imageBannerLink: imageBannerLink.trim(),
         recentBadgeDefault: recentBadgeDefault.trim() || 'Recently Added',
+        chatEnabled: Boolean(chatEnabled),
         updatedAt: Date.now()
       },
       token
@@ -2791,6 +2814,7 @@ export default function App() {
     const interval = setInterval(loadSubRequests, 5000);
     return () => clearInterval(interval);
   }, [adminUnlocked]);
+
   const handleReviewSub = async (req, decision, customDays = MONTHLY_PLAN_DAYS) => {
     const session = getSavedSession();
     const token = safeText(session?.idToken);
@@ -2849,7 +2873,6 @@ export default function App() {
       let targetName = 'User';
       let targetEmail = targetInput.includes('@') ? cleanLower : '';
 
-      // 1. Check existing subscription requests first
       const existing = subRequests.find(
         (r) =>
           (r.userEmail && r.userEmail.toLowerCase() === cleanLower) ||
@@ -2861,7 +2884,6 @@ export default function App() {
         targetEmail = safeText(existing.userEmail || targetEmail);
       }
 
-      // 2. If not found in requests, scan Firestore users list for matching email/UID
       if (!targetUid) {
         const usersUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
           firebaseConfig.projectId
@@ -2893,7 +2915,6 @@ export default function App() {
         }
       }
 
-      // 3. Fallback if admin entered a direct UID
       if (!targetUid && !targetInput.includes('@')) {
         targetUid = targetInput;
       }
@@ -4164,6 +4185,36 @@ export default function App() {
                         className="px-3.5 py-2 rounded-lg bg-[#E50914] hover:bg-red-700 text-white text-xs font-bold transition shrink-0"
                       >
                         Save Badge to Firebase
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Admin Chat ON/OFF Toggle */}
+                  <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold text-white">User ↔ Admin Chat (Real-time)</h3>
+                        <p className="text-xs text-zinc-400">
+                          Turn ON or OFF the floating Chat with Admin button for users.
+                        </p>
+                      </div>
+                      <label className="flex items-center gap-2 text-xs font-bold text-white cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={chatEnabled}
+                          onChange={(e) => setChatEnabled(e.target.checked)}
+                          className="accent-[#E50914]"
+                        />
+                        {chatEnabled ? 'Chat ON' : 'Chat OFF'}
+                      </label>
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={handleSaveAdminSettings}
+                        className="px-3.5 py-1.5 rounded-lg bg-[#E50914] hover:bg-red-700 text-white text-xs font-bold transition"
+                      >
+                        Save Chat Setting to Firebase
                       </button>
                     </div>
                   </div>
