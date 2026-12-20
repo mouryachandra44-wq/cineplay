@@ -746,7 +746,8 @@ const AuthModal = ({ initialMode = 'login', onClose, onAuthSuccess }) => {
           name: name.trim(),
           gender,
           dob,
-          email: cleanEmail
+          email: cleanEmail,
+          avatar: ''
         };
         saveSession({ ...safeUser, idToken: data.idToken, refreshToken: data.refreshToken });
         await fbSetFirestoreDoc(
@@ -772,7 +773,8 @@ const AuthModal = ({ initialMode = 'login', onClose, onAuthSuccess }) => {
           name: safeText(remoteProfile?.name) || data.displayName || (sameUser && saved.name) || cleanEmail.split('@')[0],
           gender: safeText(remoteProfile?.gender) || (sameUser ? saved.gender || '' : ''),
           dob: safeText(remoteProfile?.dob) || (sameUser ? saved.dob || '' : ''),
-          email: safeText(remoteProfile?.email) || data.email || cleanEmail
+          email: safeText(remoteProfile?.email) || data.email || cleanEmail,
+          avatar: safeText(remoteProfile?.avatar) || (sameUser ? safeText(saved.avatar) : '')
         };
         saveSession({ ...safeUser, idToken: data.idToken, refreshToken: data.refreshToken });
         onAuthSuccess(safeUser);
@@ -2133,10 +2135,12 @@ export default function App() {
           name: safeText(s.name),
           email: safeText(s.email),
           gender: safeText(s.gender),
-          dob: safeText(s.dob)
+          dob: safeText(s.dob),
+          avatar: safeText(s.avatar)
         }
       : null;
   });
+  const [avatarSaveMsg, setAvatarSaveMsg] = useState('');
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authModalMode, setAuthModalMode] = useState('login');
   const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -2209,7 +2213,8 @@ export default function App() {
           name: safeText(remote.name) || safeText(fbUser.name) || safeText(fbUser.email).split('@')[0],
           email: safeText(remote.email) || safeText(fbUser.email),
           gender: safeText(remote.gender),
-          dob: safeText(remote.dob)
+          dob: safeText(remote.dob),
+          avatar: safeText(remote.avatar)
         };
         setCurrentUser((prev) => {
           if (
@@ -2218,7 +2223,8 @@ export default function App() {
             prev.name === nextUser.name &&
             prev.email === nextUser.email &&
             prev.gender === nextUser.gender &&
-            prev.dob === nextUser.dob
+            prev.dob === nextUser.dob &&
+            prev.avatar === nextUser.avatar
           ) {
             return prev;
           }
@@ -2244,6 +2250,45 @@ export default function App() {
     setSubExpiry(0);
     setShowProfileMenu(false);
     if (view === 'profile') setView('home');
+  };
+
+  const handleAvatarUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !currentUser?.id) return;
+    setAvatarSaveMsg('Updating...');
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = async () => {
+        const canvas = document.createElement('canvas');
+        const maxSize = 200;
+        let w = img.width;
+        let h = img.height;
+        if (w > h) {
+          if (w > maxSize) { h = Math.round((h * maxSize) / w); w = maxSize; }
+        } else {
+          if (h > maxSize) { w = Math.round((w * maxSize) / h); h = maxSize; }
+        }
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const compressed = canvas.toDataURL('image/jpeg', 0.72);
+        const updatedUser = { ...currentUser, avatar: compressed };
+        setCurrentUser(updatedUser);
+        const session = getSavedSession();
+        saveSession({ ...session, ...updatedUser });
+        const ok = await fbSetFirestoreDoc(
+          `artifacts/${appId}/users/${currentUser.id}/profile/info`,
+          { ...updatedUser, updatedAt: Date.now() },
+          safeText(session?.idToken)
+        );
+        setAvatarSaveMsg(ok ? 'Photo updated!' : 'Could not save photo.');
+        setTimeout(() => setAvatarSaveMsg(''), 3000);
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
   };
 
   const heroSectionRef = useRef(null);
@@ -2803,9 +2848,17 @@ export default function App() {
                   onClick={() => setShowProfileMenu((prev) => !prev)}
                   className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-semibold flex items-center gap-2 transition"
                 >
-                  <span className="w-6 h-6 rounded-full bg-[#E50914] text-white text-xs font-bold flex items-center justify-center uppercase">
-                    {(safeText(currentUser.name).trim() || 'U').charAt(0)}
-                  </span>
+                  {currentUser.avatar ? (
+                    <img
+                      src={currentUser.avatar}
+                      alt={safeText(currentUser.name)}
+                      className="w-6 h-6 rounded-full object-cover border border-white/20"
+                    />
+                  ) : (
+                    <span className="w-6 h-6 rounded-full bg-[#E50914] text-white text-xs font-bold flex items-center justify-center uppercase">
+                      {(safeText(currentUser.name).trim() || 'U').charAt(0)}
+                    </span>
+                  )}
                   <span className="hidden sm:inline max-w-[100px] truncate">{safeChild(currentUser.name)}</span>
                 </button>
                 {showProfileMenu && (
@@ -3159,14 +3212,44 @@ export default function App() {
             <>
               <div className="flex flex-wrap items-center justify-between gap-4 bg-[#181818] border border-white/10 rounded-3xl p-6 sm:p-8">
                 <div className="flex items-center gap-4">
-                  <div className="w-16 h-16 rounded-2xl bg-[#E50914] text-white text-2xl font-black flex items-center justify-center uppercase shrink-0">
-                    {(String(currentUser.name || 'U').trim() || 'U').charAt(0)}
-                  </div>
+                  <label
+                    className="relative w-16 h-16 rounded-2xl overflow-hidden bg-[#E50914] text-white text-2xl font-black flex items-center justify-center uppercase shrink-0 cursor-pointer group border border-white/15"
+                    title="Change Profile Picture"
+                  >
+                    {currentUser.avatar ? (
+                      <img src={currentUser.avatar} alt={currentUser.name} className="w-full h-full object-cover" />
+                    ) : (
+                      (String(currentUser.name || 'U').trim() || 'U').charAt(0)
+                    )}
+                    <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-[10px] font-bold tracking-wide transition">
+                      Edit
+                    </div>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleAvatarUpload}
+                      className="hidden"
+                    />
+                  </label>
                   <div className="space-y-1">
                     <h1 className="text-2xl sm:text-3xl font-black text-white">
                       {currentUser.name || 'User'}
                     </h1>
                     <p className="text-sm text-zinc-400">{currentUser.email}</p>
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <label className="text-[11px] font-semibold text-amber-400 hover:underline cursor-pointer">
+                        Change Photo
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleAvatarUpload}
+                          className="hidden"
+                        />
+                      </label>
+                      {avatarSaveMsg && (
+                        <span className="text-[11px] text-emerald-400 font-semibold">{avatarSaveMsg}</span>
+                      )}
+                    </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -3184,720 +3267,7 @@ export default function App() {
                   </button>
                 </div>
               </div>
-
-              <div className="bg-[#181818] border border-white/10 rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-base font-bold text-white">
-                    Monthly Subscription (
-                    {isOfferLive && (
-                      <span className="line-through text-zinc-400 mr-1 font-normal">₹{MONTHLY_PLAN_PRICE}</span>
-                    )}
-                    ₹{activePlanPrice}/mo)
-                  </h2>
-                  {isOfferLive && offerComment && (
-                    <p className="text-[11px] font-bold text-amber-400 mt-0.5">
-                      {offerComment}
-                      {offerValidUntil ? ` · Valid until ${formatDate(new Date(`${offerValidUntil}T23:59:59`).getTime())}` : ''}
-                    </p>
-                  )}
-                  <p className="text-xs text-zinc-400 mt-1">
-                    {isSubscribed
-                      ? `Active — ${subDaysLeft} days remaining (expires ${formatDate(subExpiry)})`
-                      : subStatus === 'pending'
-                      ? 'Pending Admin verification of your UTR payment'
-                      : subStatus === 'approved' && subExpiry > 0
-                      ? `Expired on ${formatDate(subExpiry)} — renew to unlock all Pro movies`
-                      : 'Not subscribed — unlock all Pro movies for 30 days'}
-                  </p>
-                </div>
-                <button
-                  onClick={() => setShowSubModal(true)}
-                  className="px-4 py-2 rounded-full bg-[#E50914] hover:bg-red-700 text-white text-xs font-bold transition"
-                >
-                  {isSubscribed ? 'View Plan' : subStatus === 'approved' && subExpiry > 0 ? 'Renew Plan' : 'Subscribe Now'}
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="bg-[#181818] border border-white/10 rounded-2xl p-5 space-y-1">
-                  <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Full Name</p>
-                  <p className="text-base font-bold text-white">{currentUser.name || '—'}</p>
-                </div>
-                <div className="bg-[#181818] border border-white/10 rounded-2xl p-5 space-y-1">
-                  <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Email Address</p>
-                  <p className="text-base font-bold text-white break-all">{currentUser.email || '—'}</p>
-                </div>
-                <div className="bg-[#181818] border border-white/10 rounded-2xl p-5 space-y-1">
-                  <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Gender</p>
-                  <p className="text-base font-bold text-white">{currentUser.gender || 'Not set'}</p>
-                </div>
-                <div className="bg-[#181818] border border-white/10 rounded-2xl p-5 space-y-1">
-                  <p className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Date of Birth</p>
-                  <p className="text-base font-bold text-white">{currentUser.dob || 'Not set'}</p>
-                </div>
-              </div>
             </>
-          )}
-        </main>
-      )}
-
-      {/* ==================== ADMIN VIEW ==================== */}
-      {view === 'admin' && (
-        <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
-          {!adminUnlocked ? (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (pinInput === ADMIN_PIN) { setAdminUnlocked(true); setPinError(''); }
-                else setPinError('Invalid PIN.');
-              }}
-              className="max-w-sm mx-auto mt-16 bg-zinc-950 border border-zinc-800 rounded-2xl p-6 text-center space-y-4"
-            >
-              <Shield className="w-10 h-10 text-amber-400 mx-auto" />
-              <h2 className="text-xl font-bold text-white">Admin Dashboard</h2>
-              <input
-                type="password"
-                value={pinInput}
-                onChange={(e) => setPinInput(e.target.value)}
-                placeholder="Enter PIN"
-                className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-center text-white tracking-widest outline-none focus:border-amber-500"
-              />
-              {pinError && <p className="text-xs text-red-400">{pinError}</p>}
-              <button type="submit" className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold">Unlock Admin</button>
-            </form>
-          ) : (
-            <div className="space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h1 className="text-2xl font-bold text-white">Admin Dashboard</h1>
-                  <p className="text-xs text-zinc-400">Synced with Firebase Firestore across all devices.</p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button onClick={handleCopyCatalog} className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 text-xs font-semibold flex items-center gap-1.5">
-                    <Copy className="w-3.5 h-3.5" /> {copiedMsg || 'Copy Catalog JSON'}
-                  </button>
-                  <button onClick={() => setAdminUnlocked(false)} className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs flex items-center gap-1.5">
-                    <LogOut className="w-4 h-4" /> Lock
-                  </button>
-                </div>
-              </div>
-
-              {/* 4 SECTION TABS */}
-              {/* 3 SECTION TABS */}
-              <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-zinc-950 border border-zinc-800">
-                {[
-                  { id: 'movies', label: 'Movies', count: movies.length },
-                  { id: 'subscriptions', label: 'Subscriptions', count: pendingSubCount, alert: pendingSubCount > 0 },
-                  { id: 'settings', label: 'Settings', count: 0 }
-                ].map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setAdminTab(tab.id)}
-                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition ${
-                      adminTab === tab.id
-                        ? 'bg-[#E50914] text-white shadow'
-                        : 'text-zinc-400 hover:text-white hover:bg-white/5'
-                    }`}
-                  >
-                    <span>{tab.label}</span>
-                    {tab.count > 0 && (
-                      <span
-                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none ${
-                          tab.alert
-                            ? 'bg-amber-400 text-black'
-                            : adminTab === tab.id
-                            ? 'bg-white/20 text-white'
-                            : 'bg-zinc-800 text-zinc-300'
-                        }`}
-                      >
-                        {tab.count}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-
-              {/* TAB 1: MOVIES */}
-              {adminTab === 'movies' && (
-                <div className="space-y-6">
-                  <form onSubmit={handleSaveMovie} className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 sm:p-6 space-y-4">
-                    <h2 className="text-lg font-bold text-white">{editingId ? 'Edit Movie' : 'Add New Movie / Series'}</h2>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                      <input required placeholder="Movie Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
-                      <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white">
-                        <option value="Movie">Movie</option>
-                        <option value="Web Series">Web Series</option>
-                      </select>
-                      <select value={form.language} onChange={(e) => setForm({ ...form, language: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white">
-                        {LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
-                      </select>
-                      <select value={form.genre} onChange={(e) => setForm({ ...form, genre: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white">
-                        {GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
-                      </select>
-                      <input type="number" placeholder="Year" value={form.year} onChange={(e) => setForm({ ...form, year: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
-                      <input type="number" step="0.1" placeholder="IMDb Rating" value={form.rating} onChange={(e) => setForm({ ...form, rating: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
-                      <input placeholder="Poster URL" value={form.poster} onChange={(e) => setForm({ ...form, poster: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white sm:col-span-2" />
-                      <input placeholder="Backdrop URL" value={form.backdrop} onChange={(e) => setForm({ ...form, backdrop: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
-                      <input placeholder="Movie Logo URL (Optional PNG)" value={form.logo || ''} onChange={(e) => setForm({ ...form, logo: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white sm:col-span-2" />
-                      <input type="date" value={form.releaseDate || ''} onChange={(e) => setForm({ ...form, releaseDate: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
-                    </div>
-                    <textarea placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <label className="text-xs font-semibold text-zinc-300">Video Sources</label>
-                        <button type="button" onClick={() => setForm({ ...form, sources: [...form.sources, { label: 'Mirror', quality: '720p', url: '' }] })} className="text-xs text-[#E50914] hover:underline flex items-center gap-1 font-semibold">
-                          <Plus className="w-3.5 h-3.5" /> Add Source
-                        </button>
-                      </div>
-                      {form.sources.map((src, i) => (
-                        <div key={i} className="flex flex-col sm:flex-row gap-2">
-                          <select value={src.quality} onChange={(e) => { const s = [...form.sources]; s[i].quality = e.target.value; setForm({ ...form, sources: s }); }} className="px-2 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white">
-                            {QUALITIES.map((q) => <option key={q} value={q}>{q}</option>)}
-                          </select>
-                          <input placeholder="https://example.com/movie.mp4" value={src.url} onChange={(e) => { const s = [...form.sources]; s[i].url = e.target.value; setForm({ ...form, sources: s }); }} className="flex-1 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white" />
-                        </div>
-                      ))}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-4 text-xs">
-                      <label className="flex items-center gap-2"><input type="checkbox" checked={form.featured} onChange={(e) => setForm({ ...form, featured: e.target.checked })} className="accent-[#E50914]" /> Featured</label>
-                      <label className="flex items-center gap-2"><input type="checkbox" checked={form.trending} onChange={(e) => setForm({ ...form, trending: e.target.checked })} className="accent-[#E50914]" /> Trending</label>
-                      <label className="flex items-center gap-2"><input type="checkbox" checked={form.upcoming} onChange={(e) => setForm({ ...form, upcoming: e.target.checked })} className="accent-amber-400" /> Upcoming</label>
-                      <label className="flex items-center gap-2 text-emerald-400 font-semibold"><input type="checkbox" checked={Boolean(form.isFree)} onChange={(e) => setForm({ ...form, isFree: e.target.checked })} className="accent-emerald-400" /> Free Movie</label>
-                      <label className="flex items-center gap-2"><input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} className="accent-[#E50914]" /> Enabled</label>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <button type="submit" className="px-5 py-2.5 rounded-lg bg-[#E50914] hover:bg-red-700 text-white font-bold text-sm transition">{editingId ? 'Update Movie' : 'Add Movie'}</button>
-                      {editingId && <button type="button" onClick={() => { setForm(emptyForm); setEditingId(null); }} className="px-4 py-2.5 rounded-lg bg-zinc-800 text-white text-sm">Cancel</button>}
-                      {movieSaveMsg && <span className="text-xs font-semibold text-emerald-400">{movieSaveMsg}</span>}
-                    </div>
-                  </form>
-
-                  <div className="bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden divide-y divide-zinc-900">
-                    {movies.map((m, idx) => (
-                      <div key={m.id} className="p-4 flex items-center justify-between gap-4">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <span className="text-xs font-mono text-zinc-500 w-5 text-center shrink-0">
-                            {idx + 1}
-                          </span>
-                          <img src={m.backdrop || m.poster} alt={m.title} className="w-16 h-10 rounded object-cover bg-zinc-800 shrink-0" />
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-white truncate">{m.title}</p>
-                            <p className="text-xs text-zinc-400">
-                              {m.year} • {m.language} • {m.genre} • {m.rating} ★
-                              {m.isFree ? ' • FREE' : ' • PRO'}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onClick={() => handleMoveMovie(idx, -1)}
-                            className="px-2 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-30 text-zinc-200 text-xs font-bold"
-                            title="Move Up"
-                          >
-                            ↑
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === movies.length - 1}
-                            onClick={() => handleMoveMovie(idx, 1)}
-                            className="px-2 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-30 text-zinc-200 text-xs font-bold"
-                            title="Move Down"
-                          >
-                            ↓
-                          </button>
-                          <button onClick={() => { setForm({ ...emptyForm, ...m }); setEditingId(m.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200"><Edit2 className="w-4 h-4" /></button>
-                          <button onClick={() => handleDeleteMovie(m.id)} className="p-2 rounded-lg bg-zinc-800 hover:bg-red-900 text-red-400"><Trash2 className="w-4 h-4" /></button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* TAB 2: SUBSCRIPTIONS */}
-              {adminTab === 'subscriptions' && (
-                <div className="space-y-6">
-                  {/* Pending / Rejected Subscription Requests */}
-                  <div className="bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden divide-y divide-zinc-900">
-                    <div className="p-4 flex items-center justify-between gap-4">
-                      <div>
-                        <h2 className="text-base font-bold text-white">Pending / Rejected Requests (₹{MONTHLY_PLAN_PRICE}/mo)</h2>
-                        <p className="text-xs text-zinc-400">Verify UTR in your UPI app before approving 30-day access.</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={loadSubRequests}
-                        className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-xs text-zinc-200 flex items-center gap-1.5"
-                      >
-                        <RefreshCw className={`w-3.5 h-3.5 ${loadingSubRequests ? 'animate-spin' : ''}`} /> Refresh
-                      </button>
-                    </div>
-                    {subRequests.filter((r) => r.status !== 'approved').length === 0 ? (
-                      <div className="p-4 text-xs text-zinc-400">No pending or rejected subscription requests.</div>
-                    ) : (
-                      subRequests
-                        .filter((r) => r.status !== 'approved')
-                        .map((req) => (
-                          <div key={req.docId} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div className="space-y-0.5 min-w-0">
-                              <p className="text-sm font-semibold text-white truncate">
-                                {req.userName || 'User'} <span className="text-xs text-zinc-400 font-normal">({req.userEmail || req.uid})</span>
-                              </p>
-                              <p className="text-xs text-zinc-400 break-all">
-                                ₹{req.amount} ({MONTHLY_PLAN_DAYS}d) • UTR: <span className="font-mono text-amber-300">{req.utrRef || '—'}</span>
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <span className={`px-2 py-1 rounded text-[11px] font-bold uppercase ${req.status === 'rejected' ? 'bg-red-500/20 text-red-300' : 'bg-amber-500/20 text-amber-300'}`}>
-                                {req.status}
-                              </span>
-                              <button type="button" onClick={() => handleReviewSub(req, 'approved')} className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold">
-                                Approve (30d)
-                              </button>
-                              {req.status !== 'rejected' && (
-                                <button type="button" onClick={() => handleReviewSub(req, 'rejected')} className="px-3 py-1.5 rounded-lg bg-red-900/70 hover:bg-red-800 text-red-200 text-xs font-bold">
-                                  Reject
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        ))
-                    )}
-                  </div>
-
-                  {/* Active Subscribers */}
-                  <div className="bg-zinc-950 border border-emerald-500/30 rounded-2xl overflow-hidden divide-y divide-zinc-900">
-                    <div className="p-4 flex items-center justify-between gap-4">
-                      <div>
-                        <h2 className="text-base font-bold text-emerald-400">
-                          Active Subscribers ({subRequests.filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) > 0).length})
-                        </h2>
-                        <p className="text-xs text-zinc-400">Users with active ₹{MONTHLY_PLAN_PRICE}/mo plans. Edit days left anytime.</p>
-                      </div>
-                    </div>
-                    {subRequests.filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) > 0).length === 0 ? (
-                      <div className="p-4 text-xs text-zinc-400">No active subscribers yet.</div>
-                    ) : (
-                      subRequests
-                        .filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) > 0)
-                        .map((req) => {
-                          const daysLeft = getSubRemainingDays(req.expiry);
-                          const inputVal = editSubDaysMap[req.docId] ?? String(daysLeft);
-                          return (
-                            <div key={req.docId} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                              <div className="space-y-0.5 min-w-0">
-                                <p className="text-sm font-semibold text-white truncate">
-                                  {req.userName || 'User'} <span className="text-xs text-zinc-400 font-normal">({req.userEmail || req.uid})</span>
-                                </p>
-                                <p className="text-xs text-zinc-400 break-all">
-                                  ₹{req.amount} • UTR: <span className="font-mono text-zinc-300">{req.utrRef || '—'}</span> •{' '}
-                                  <span className="text-emerald-400 font-semibold">{daysLeft}d left</span> (Expires {formatDate(req.expiry)})
-                                </p>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                                <input
-                                  type="number"
-                                  min="0"
-                                  value={inputVal}
-                                  onChange={(e) =>
-                                    setEditSubDaysMap((prev) => ({ ...prev, [req.docId]: e.target.value }))
-                                  }
-                                  className="w-16 px-2 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-xs text-white text-center outline-none focus:border-emerald-400"
-                                  title="Set remaining days"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => handleReviewSub(req, 'approved', Number(inputVal))}
-                                  className="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold"
-                                >
-                                  Save Days
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleReviewSub(req, 'rejected')}
-                                  className="px-3 py-1.5 rounded-lg bg-red-900/70 hover:bg-red-800 text-red-200 text-xs font-bold"
-                                >
-                                  Revoke
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })
-                    )}
-                  </div>
-
-                  {/* Expired Subscriptions */}
-                  <div className="bg-zinc-950 border border-amber-500/30 rounded-2xl overflow-hidden divide-y divide-zinc-900">
-                    <div className="p-4 flex items-center justify-between gap-4">
-                      <div>
-                        <h2 className="text-base font-bold text-amber-400">
-                          Expired Subscriptions ({subRequests.filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) <= 0).length})
-                        </h2>
-                        <p className="text-xs text-zinc-400">Users whose plan has expired. Renew for 30 days or set custom days.</p>
-                      </div>
-                    </div>
-                    {subRequests.filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) <= 0).length === 0 ? (
-                      <div className="p-4 text-xs text-zinc-400">No expired subscriptions.</div>
-                    ) : (
-                      subRequests
-                        .filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) <= 0)
-                        .map((req) => (
-                          <div key={req.docId} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div className="space-y-0.5 min-w-0">
-                              <p className="text-sm font-semibold text-white truncate">
-                                {req.userName || 'User'} <span className="text-xs text-zinc-400 font-normal">({req.userEmail || req.uid})</span>
-                              </p>
-                              <p className="text-xs text-zinc-400 break-all">
-                                ₹{req.amount} • UTR: <span className="font-mono text-zinc-300">{req.utrRef || '—'}</span> •{' '}
-                                <span className="text-red-400 font-semibold">Expired</span> ({formatDate(req.expiry)})
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => handleReviewSub(req, 'approved', MONTHLY_PLAN_DAYS)}
-                                className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-black text-xs font-bold"
-                              >
-                                Renew (30d)
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleReviewSub(req, 'rejected')}
-                                className="px-3 py-1.5 rounded-lg bg-red-900/70 hover:bg-red-800 text-red-200 text-xs font-bold"
-                              >
-                                Remove
-                              </button>
-                            </div>
-                          </div>
-                        ))
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* TAB 3: RENTALS */}
-              {adminTab === 'rentals' && (
-                <div className="bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden divide-y divide-zinc-900">
-                  <div className="p-4 flex items-center justify-between gap-4">
-                    <div>
-                      <h2 className="text-base font-bold text-white">Manual UPI Rental Requests</h2>
-                      <p className="text-xs text-zinc-400">Verify UTR in your UPI app before approving access.</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={loadRentalRequests}
-                      className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-xs text-zinc-200 flex items-center gap-1.5"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${loadingRequests ? 'animate-spin' : ''}`} /> Refresh
-                    </button>
-                  </div>
-                  {rentalRequests.length === 0 ? (
-                    <div className="p-4 text-xs text-zinc-400">No rental requests found.</div>
-                  ) : (
-                    rentalRequests.map((req) => (
-                      <div key={req.docId} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="space-y-0.5 min-w-0">
-                          <p className="text-sm font-semibold text-white truncate">
-                            {req.title} · ₹{req.amount} ({req.rentHours}h)
-                          </p>
-                          <p className="text-xs text-zinc-400 break-all">
-                            UTR: <span className="font-mono text-amber-300">{req.utrRef || '—'}</span> · User: {req.userEmail || req.uid}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span
-                            className={`px-2 py-1 rounded text-[11px] font-bold uppercase ${
-                              req.status === 'approved'
-                                ? 'bg-emerald-500/20 text-emerald-300'
-                                : req.status === 'rejected'
-                                ? 'bg-red-500/20 text-red-300'
-                                : 'bg-amber-500/20 text-amber-300'
-                            }`}
-                          >
-                            {req.status}
-                          </span>
-                          {req.status !== 'approved' && (
-                            <button
-                              type="button"
-                              onClick={() => handleReviewRental(req, 'approved')}
-                              className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold"
-                            >
-                              Approve
-                            </button>
-                          )}
-                          {req.status !== 'rejected' && (
-                            <button
-                              type="button"
-                              onClick={() => handleReviewRental(req, 'rejected')}
-                              className="px-3 py-1.5 rounded-lg bg-red-900/70 hover:bg-red-800 text-red-200 text-xs font-bold"
-                            >
-                              Reject
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
-
-              {/* TAB 3: SETTINGS */}
-              {adminTab === 'settings' && (
-                <div className="space-y-6">
-                  {/* Real-Time Scrolling Banner Manager */}
-                  <div className="bg-zinc-950 border border-[#E50914]/40 rounded-xl p-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h3 className="text-sm font-bold text-[#E50914]">Home Scrolling Banner (Real-time)</h3>
-                        <p className="text-xs text-zinc-400">
-                          Show a live scrolling announcement bar at the top of the Home screen for all users.
-                        </p>
-                      </div>
-                      <label className="flex items-center gap-2 text-xs font-bold text-white cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={bannerEnabled}
-                          onChange={(e) => setBannerEnabled(e.target.checked)}
-                          className="accent-[#E50914]"
-                        />
-                        {bannerEnabled ? 'Banner ON' : 'Banner OFF'}
-                      </label>
-                    </div>
-                    <input
-                      type="text"
-                      value={bannerText}
-                      onChange={(e) => setBannerText(e.target.value)}
-                      placeholder="Enter scrolling announcement text (e.g. Sankranthi Special: New movies added!)"
-                      className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white outline-none focus:border-[#E50914]"
-                    />
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-zinc-400">
-                        Syncs automatically to all users within 5 seconds.
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleSaveAdminSettings}
-                        className="px-3.5 py-1.5 rounded-lg bg-[#E50914] hover:bg-red-700 text-white text-xs font-bold transition"
-                      >
-                        Save Banner to Firebase
-                      </button>
-                    </div>
-                    {saveSettingsMsg && <p className="text-xs text-emerald-400 font-semibold">{saveSettingsMsg}</p>}
-                  </div>
-
-                  {/* Special Occasion Image Banner Manager */}
-                  <div className="bg-zinc-950 border border-purple-500/40 rounded-xl p-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h3 className="text-sm font-bold text-purple-400">Special Occasion Image Banner (Real-time)</h3>
-                        <p className="text-xs text-zinc-400">
-                          Show a festival or special offer image banner on the Home screen for all users.
-                        </p>
-                      </div>
-                      <label className="flex items-center gap-2 text-xs font-bold text-white cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={imageBannerEnabled}
-                          onChange={(e) => setImageBannerEnabled(e.target.checked)}
-                          className="accent-purple-400"
-                        />
-                        {imageBannerEnabled ? 'Image Banner ON' : 'Image Banner OFF'}
-                      </label>
-                    </div>
-                    <input
-                      type="url"
-                      value={imageBannerUrl}
-                      onChange={(e) => setImageBannerUrl(e.target.value)}
-                      placeholder="Banner Image URL (e.g. https://example.com/sankranthi-banner.jpg)"
-                      className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white outline-none focus:border-purple-400"
-                    />
-                    <input
-                      type="url"
-                      value={imageBannerLink}
-                      onChange={(e) => setImageBannerLink(e.target.value)}
-                      placeholder="Optional Click Link URL (leave empty if not clickable)"
-                      className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white outline-none focus:border-purple-400"
-                    />
-                    {imageBannerUrl.trim() && (
-                      <div className="rounded-xl overflow-hidden border border-zinc-800 bg-black">
-                        <img
-                          src={imageBannerUrl.trim()}
-                          alt="Banner Preview"
-                          className="w-full max-h-36 object-cover"
-                        />
-                      </div>
-                    )}
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-zinc-400">
-                        Syncs automatically to all users within 5 seconds.
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleSaveAdminSettings}
-                        className="px-3.5 py-1.5 rounded-lg bg-purple-500 hover:bg-purple-400 text-white text-xs font-bold transition"
-                      >
-                        Save Image Banner to Firebase
-                      </button>
-                    </div>
-                    {saveSettingsMsg && <p className="text-xs text-emerald-400 font-semibold">{saveSettingsMsg}</p>}
-                  </div>
-
-                  {/* Offer Price Manager */}
-                  <div className="bg-zinc-950 border border-amber-500/30 rounded-xl p-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h3 className="text-sm font-bold text-amber-400">Special Offer Price (Monthly Plan)</h3>
-                        <p className="text-xs text-zinc-400">
-                          Temporarily discount the ₹{MONTHLY_PLAN_PRICE}/mo plan for all users with a custom label.
-                        </p>
-                      </div>
-                      <label className="flex items-center gap-2 text-xs font-bold text-white cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={offerEnabled}
-                          onChange={(e) => setOfferEnabled(e.target.checked)}
-                          className="accent-amber-400"
-                        />
-                        {offerEnabled ? 'Offer ON' : 'Offer OFF'}
-                      </label>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                      <input
-                        type="number"
-                        min="1"
-                        max={MONTHLY_PLAN_PRICE - 1}
-                        value={offerPrice}
-                        onChange={(e) => setOfferPrice(e.target.value)}
-                        placeholder="Offer Price (₹)"
-                        className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-amber-300 font-bold outline-none focus:border-amber-400"
-                      />
-                      <input
-                        type="text"
-                        value={offerComment}
-                        onChange={(e) => setOfferComment(e.target.value)}
-                        placeholder="Offer Comment (e.g. Sankranthi Special Offer)"
-                        className="sm:col-span-2 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white outline-none focus:border-amber-400"
-                      />
-                      <input
-                        type="date"
-                        value={offerValidUntil}
-                        onChange={(e) => setOfferValidUntil(e.target.value)}
-                        aria-label="Offer Valid Until"
-                        title="Offer Valid Until"
-                        className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white outline-none focus:border-amber-400"
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-[11px] text-zinc-400">
-                        Preview: {isOfferLive && <span className="line-through mr-1">₹{MONTHLY_PLAN_PRICE}</span>}
-                        <span className="text-emerald-400 font-bold">₹{activePlanPrice}/mo</span>
-                        {isOfferLive && offerComment ? ` • ${offerComment}` : ''}
-                        {offerValidUntil
-                          ? isOfferExpired
-                            ? ` • Expired (${formatDate(new Date(`${offerValidUntil}T23:59:59`).getTime())})`
-                            : ` • Valid until ${formatDate(new Date(`${offerValidUntil}T23:59:59`).getTime())}`
-                          : ''}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={handleSaveAdminSettings}
-                        className="px-3.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-black text-xs font-bold transition"
-                      >
-                        Save Offer to Firebase
-                      </button>
-                    </div>
-                    {saveSettingsMsg && <p className="text-xs text-emerald-400 font-semibold">{saveSettingsMsg}</p>}
-                  </div>
-
-                  <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="text-xs font-semibold text-[#E50914] flex items-center gap-1.5">
-                        <LinkIcon className="w-3.5 h-3.5" /> Optional Cloudflare Worker Streaming Proxy URL
-                      </label>
-                      <button
-                        type="button"
-                        onClick={handleSaveAdminSettings}
-                        className="px-3 py-1 rounded-lg bg-[#E50914]/20 hover:bg-[#E50914]/30 text-[#E50914] text-xs font-semibold transition"
-                      >
-                        Save to Firebase
-                      </button>
-                    </div>
-                    <input
-                      type="url"
-                      value={proxyUrl}
-                      onChange={(e) => setProxyUrl(e.target.value)}
-                      placeholder="https://your-worker.your-subdomain.workers.dev"
-                      className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white outline-none focus:border-[#E50914]"
-                    />
-                    {saveSettingsMsg && <p className="text-xs text-emerald-400 font-medium">{saveSettingsMsg}</p>}
-                  </div>
-
-                  {/* Promo Codes Manager */}
-                  <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-4">
-                    <div>
-                      <h3 className="text-sm font-bold text-white">Promo Codes (Firebase Synced)</h3>
-                      <p className="text-xs text-zinc-400">Create discount codes for the ₹{MONTHLY_PLAN_PRICE}/mo plan (e.g. ₹50 off → pay ₹49, or ₹99 off → 100% Free).</p>
-                    </div>
-                    <form onSubmit={handleAddPromoCode} className="flex flex-col sm:flex-row gap-2">
-                      <input
-                        type="text"
-                        required
-                        placeholder="Code (e.g. SAVE50 or FREE99)"
-                        value={newPromoCode}
-                        onChange={(e) => setNewPromoCode(e.target.value.toUpperCase())}
-                        className="flex-1 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white uppercase outline-none focus:border-amber-400"
-                      />
-                      <input
-                        type="number"
-                        required
-                        min="1"
-                        max={MONTHLY_PLAN_PRICE}
-                        placeholder="Discount ₹"
-                        value={newPromoDiscount}
-                        onChange={(e) => setNewPromoDiscount(e.target.value)}
-                        className="w-full sm:w-28 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white outline-none focus:border-amber-400"
-                      />
-                      <button
-                        type="submit"
-                        className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-black text-xs font-bold transition"
-                      >
-                        Add Code
-                      </button>
-                    </form>
-                    {promoSaveMsg && <p className="text-xs text-emerald-400 font-semibold">{promoSaveMsg}</p>}
-                    <div className="divide-y divide-zinc-900 border border-zinc-900 rounded-lg overflow-hidden">
-                      {promoCodes.length === 0 ? (
-                        <div className="p-3 text-xs text-zinc-400">No promo codes added yet.</div>
-                      ) : (
-                        promoCodes.map((p) => (
-                          <div key={p.code} className="p-3 flex items-center justify-between gap-3">
-                            <div>
-                              <span className="font-mono text-sm font-bold text-amber-400">{p.code}</span>
-                              <span className="text-xs text-zinc-400 ml-2">
-                                {p.discount >= MONTHLY_PLAN_PRICE
-                                  ? `₹${MONTHLY_PLAN_PRICE} off (100% FREE)`
-                                  : `₹${p.discount} off → pay ₹${MONTHLY_PLAN_PRICE - p.discount}`}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => handleDeletePromoCode(p.code)}
-                              className="p-1.5 rounded-lg bg-zinc-900 hover:bg-red-900 text-red-400 transition"
-                              title="Delete Promo Code"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
           )}
         </main>
       )}
