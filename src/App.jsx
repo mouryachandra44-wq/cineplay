@@ -2675,7 +2675,7 @@ export default function App() {
         .animate-cineplay-marquee {
           display: inline-block;
           white-space: nowrap;
-          animation: cineplay-marquee 18s linear infinite;
+          animation: cineplay-marquee 26s linear infinite;
         }
         .animate-cineplay-marquee:hover {
           animation-play-state: paused;
@@ -2854,9 +2854,10 @@ export default function App() {
 
       {/* ==================== REAL-TIME SCROLLING BANNER ==================== */}
       {view === 'home' && bannerEnabled && bannerText.trim() && (
-        <div className="w-full bg-gradient-to-r from-[#E50914] via-amber-500 to-[#E50914] text-white text-xs sm:text-sm font-bold py-1.5 overflow-hidden border-b border-white/15 relative z-20">
-          <div className="animate-cineplay-marquee px-4">
-            {bannerText}
+        <div className="w-full bg-white/[0.04] backdrop-blur-md text-zinc-200 text-xs font-medium py-1.5 overflow-hidden border-b border-white/10 relative z-20 flex items-center">
+          <div className="animate-cineplay-marquee px-6 inline-flex items-center gap-2 tracking-wide">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#E50914] animate-pulse shrink-0" />
+            <span>{bannerText}</span>
           </div>
         </div>
       )}
@@ -2866,28 +2867,30 @@ export default function App() {
         canBrowseHome ? (
           <main className="pb-20">
             {!isFiltering && imageBannerEnabled && imageBannerUrl.trim() ? (
-              <section className="relative h-[68vh] sm:h-[82vh] w-full overflow-hidden -mt-16 bg-black">
-                {imageBannerLink.trim() ? (
-                  <a
-                    href={imageBannerLink.trim()}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="block w-full h-full"
-                  >
+              <section className="max-w-[1600px] mx-auto px-4 sm:px-8 pt-6 pb-2">
+                <div className="relative w-full h-[220px] sm:h-[340px] md:h-[420px] rounded-2xl overflow-hidden border border-white/10 bg-zinc-950 shadow-2xl">
+                  {imageBannerLink.trim() ? (
+                    <a
+                      href={imageBannerLink.trim()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block w-full h-full group"
+                    >
+                      <img
+                        src={imageBannerUrl.trim()}
+                        alt="Special Occasion Banner"
+                        className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
+                      />
+                    </a>
+                  ) : (
                     <img
                       src={imageBannerUrl.trim()}
                       alt="Special Occasion Banner"
                       className="w-full h-full object-cover"
                     />
-                  </a>
-                ) : (
-                  <img
-                    src={imageBannerUrl.trim()}
-                    alt="Special Occasion Banner"
-                    className="w-full h-full object-cover"
-                  />
-                )}
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a0c] via-transparent to-black/50 pointer-events-none" />
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent pointer-events-none" />
+                </div>
               </section>
             ) : (
               !isFiltering && featuredMovie && (
