@@ -1406,6 +1406,48 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl, currentUse
         </div>
       )}
 
+      {/* Netflix-style "You're watching..." Pause Overlay */}
+      {!isPlaying && !isLoading && !videoError && (
+        <div
+          onClick={togglePlay}
+          className="absolute inset-0 z-10 bg-black/55 backdrop-blur-[2px] flex flex-col justify-center px-6 sm:px-14 pb-24 cursor-pointer"
+        >
+          <div className="max-w-xl space-y-3 pointer-events-none">
+            <p className="text-xs sm:text-sm font-semibold uppercase tracking-[0.2em] text-zinc-300">
+              You're watching
+            </p>
+            {movie.logo ? (
+              <img
+                src={movie.logo}
+                alt={movie.title}
+                className="max-h-16 sm:max-h-24 max-w-[260px] sm:max-w-[360px] object-contain drop-shadow-2xl"
+              />
+            ) : (
+              <h2 className="text-3xl sm:text-5xl font-black text-white leading-tight drop-shadow-2xl">
+                {movie.title}
+              </h2>
+            )}
+            <p className="text-xs sm:text-sm text-zinc-300 flex items-center gap-2 font-medium">
+              <span>{movie.year}</span>
+              <span>•</span>
+              <span>{movie.language}</span>
+              <span>•</span>
+              <span>{movie.genre}</span>
+              <span>•</span>
+              <span className="text-amber-400 font-bold">★ {movie.rating || 8.0}</span>
+            </p>
+            {movie.description && (
+              <p className="text-xs sm:text-sm text-zinc-200/90 line-clamp-3 leading-relaxed">
+                {movie.description}
+              </p>
+            )}
+          </div>
+          <p className="mt-6 text-xs text-zinc-400 font-medium">
+            Tap anywhere or press Play to resume
+          </p>
+        </div>
+      )}
+
       <div
         className={`absolute inset-0 z-20 flex items-center justify-center gap-8 sm:gap-16 pointer-events-none transition-opacity duration-300 ${
           showControls ? 'opacity-100' : 'opacity-0'
