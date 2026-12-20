@@ -1043,6 +1043,12 @@ const SubscriptionModal = ({
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-3">
+            {subStatus === 'approved' && subExpiry > 0 && subDaysLeft <= 0 && (
+              <div className="rounded-xl bg-red-500/15 border border-red-500/30 p-3 text-center space-y-0.5">
+                <p className="text-xs font-bold text-red-400">Your plan expired on {formatDate(subExpiry)}</p>
+                <p className="text-[11px] text-zinc-300">Renew below to restore full HD access.</p>
+              </div>
+            )}
             {/* Promo Code Input */}
             <div className="space-y-1.5">
               <div className="flex gap-2">
@@ -3033,6 +3039,8 @@ export default function App() {
                       ? `Active — ${subDaysLeft} days remaining (expires ${formatDate(subExpiry)})`
                       : subStatus === 'pending'
                       ? 'Pending Admin verification of your UTR payment'
+                      : subStatus === 'approved' && subExpiry > 0
+                      ? `Expired on ${formatDate(subExpiry)} — renew to unlock all Pro movies`
                       : 'Not subscribed — unlock all Pro movies for 30 days'}
                   </p>
                 </div>
@@ -3040,7 +3048,7 @@ export default function App() {
                   onClick={() => setShowSubModal(true)}
                   className="px-4 py-2 rounded-full bg-[#E50914] hover:bg-red-700 text-white text-xs font-bold transition"
                 >
-                  {isSubscribed ? 'View Plan' : 'Subscribe Now'}
+                  {isSubscribed ? 'View Plan' : subStatus === 'approved' && subExpiry > 0 ? 'Renew Plan' : 'Subscribe Now'}
                 </button>
               </div>
 
