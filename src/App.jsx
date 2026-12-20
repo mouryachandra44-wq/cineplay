@@ -3130,6 +3130,7 @@ export default function App() {
               </div>
             ) : (
               <button
+                type="button"
                 onClick={() => {
                   setAuthModalMode('login');
                   setShowAuthModal(true);
@@ -3423,15 +3424,28 @@ export default function App() {
                   Please create an account or log in to browse movies, resume playback, and manage your rentals.
                 </p>
               </div>
-              <button
-                onClick={() => {
-                  setAuthModalMode('login');
-                  setShowAuthModal(true);
-                }}
-                className="w-full py-3 rounded-full bg-[#E50914] hover:bg-red-700 text-white font-bold text-sm sm:text-base transition shadow-lg"
-              >
-                Sign In / Create Account
-              </button>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthModalMode('login');
+                    setShowAuthModal(true);
+                  }}
+                  className="flex-1 py-3 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold text-sm sm:text-base transition"
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthModalMode('signup');
+                    setShowAuthModal(true);
+                  }}
+                  className="flex-1 py-3 rounded-full bg-[#E50914] hover:bg-red-700 text-white font-bold text-sm sm:text-base transition shadow-lg"
+                >
+                  Create Account
+                </button>
+              </div>
             </div>
           </main>
         )
