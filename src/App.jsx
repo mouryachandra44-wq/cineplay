@@ -1107,7 +1107,7 @@ const SubscriptionModal = ({
 
             {!isFullFreePromo ? (
               <>
-                <div className="rounded-xl bg-zinc-900 border border-zinc-800 p-3.5 space-y-2 text-xs">
+                <div className="rounded-xl bg-zinc-900 border border-zinc-800 p-3.5 space-y-2.5 text-xs">
                   <p className="text-zinc-300">Pay <strong className="text-white">₹{finalPrice}</strong> to UPI ID:</p>
                   <div className="flex items-center justify-between bg-black/60 px-3 py-2 rounded-lg border border-zinc-800">
                     <span className="font-mono font-bold text-amber-400">{UPI_ID}</span>
@@ -1115,7 +1115,13 @@ const SubscriptionModal = ({
                       <Copy className="w-3.5 h-3.5" /> Copy
                     </button>
                   </div>
-                  <p className="text-zinc-400">Then paste your 12-digit UTR / Reference ID below:</p>
+                  <a
+                    href={`upi://pay?pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent('CinePlay')}&am=${encodeURIComponent(String(finalPrice))}&cu=INR&tn=${encodeURIComponent('CinePlay Monthly Pro')}`}
+                    className="w-full py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs flex items-center justify-center gap-2 transition shadow-md"
+                  >
+                    <LinkIcon className="w-3.5 h-3.5" /> Pay ₹{finalPrice} via UPI App (GPay / PhonePe / Paytm)
+                  </a>
+                  <p className="text-zinc-400">After payment, paste your 12-digit UTR / Reference ID below:</p>
                 </div>
                 <input
                   type="text"
