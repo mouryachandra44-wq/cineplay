@@ -123,9 +123,12 @@ const fbGetFirestoreDoc = async (docPath, idToken) => {
   const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
     firebaseConfig.projectId
   )}/databases/(default)/documents/${docPath}`;
-  const res = await fetch(url, {
+  let res = await fetch(url, {
     headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
   });
+  if (!res.ok && idToken) {
+    res = await fetch(url);
+  }
   if (!res.ok) return null;
   const data = await res.json();
   const fields = data.fields || {};
@@ -3594,6 +3597,7 @@ export default function App() {
                         Save Offer to Firebase
                       </button>
                     </div>
+                    {saveSettingsMsg && <p className="text-xs text-emerald-400 font-semibold">{saveSettingsMsg}</p>}
                   </div>
 
                   <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-3">
