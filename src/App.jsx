@@ -909,6 +909,9 @@ const SubscriptionModal = ({
   subDaysLeft,
   subExpiry,
   promoCodes = [],
+  basePlanPrice = MONTHLY_PLAN_PRICE,
+  offerActive = false,
+  offerLabel = '',
   onSubmitUtr,
   onActivateFreePromo
 }) => {
@@ -921,8 +924,8 @@ const SubscriptionModal = ({
 
   if (!isOpen) return null;
 
-  const discountAmount = appliedPromo ? Math.min(MONTHLY_PLAN_PRICE, Number(appliedPromo.discount) || 0) : 0;
-  const finalPrice = Math.max(0, MONTHLY_PLAN_PRICE - discountAmount);
+  const discountAmount = appliedPromo ? Math.min(basePlanPrice, Number(appliedPromo.discount) || 0) : 0;
+  const finalPrice = Math.max(0, basePlanPrice - discountAmount);
   const isFullFreePromo = finalPrice === 0 && Boolean(appliedPromo);
 
   const handleApplyPromo = () => {
@@ -939,11 +942,11 @@ const SubscriptionModal = ({
       return;
     }
     setAppliedPromo(found);
-    const disc = Math.min(MONTHLY_PLAN_PRICE, Number(found.discount) || 0);
+    const disc = Math.min(basePlanPrice, Number(found.discount) || 0);
     setPromoMsg(
-      disc >= MONTHLY_PLAN_PRICE
-        ? `Promo applied! 100% FREE (₹${MONTHLY_PLAN_PRICE} off).`
-        : `Promo applied! You save ₹${disc}. Pay ₹${MONTHLY_PLAN_PRICE - disc}.`
+      disc >= basePlanPrice
+        ? `Promo applied! 100% FREE (₹${basePlanPrice} off).`
+        : `Promo applied! You save ₹${disc}. Pay ₹${basePlanPrice - disc}.`
     );
   };
 
@@ -999,16 +1002,16 @@ const SubscriptionModal = ({
 
         <div className="space-y-1">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#E50914]/20 text-[#E50914] text-[11px] font-bold uppercase tracking-wider">
-            Single Best Plan
+            {offerActive && offerLabel ? offerLabel : 'Single Best Plan'}
           </span>
           <h2 className="text-2xl font-black text-white">CinePlay Monthly Pro</h2>
-          <p className="text-xs text-zinc-400">Stream every non-rental movie in HD for 30 days.</p>
+          <p className="text-xs text-zinc-400">Stream every Pro movie in HD for 30 days.</p>
         </div>
 
         <div className="rounded-2xl border border-[#E50914]/50 bg-[#E50914]/10 p-4 flex items-center justify-between">
           <div>
             <p className="text-3xl font-black text-white">
-              {appliedPromo && (
+              {(offerActive || appliedPromo) && (
                 <span className="text-lg line-through text-zinc-400 mr-2 font-semibold">
                   ₹{MONTHLY_PLAN_PRICE}
                 </span>
@@ -1020,7 +1023,9 @@ const SubscriptionModal = ({
               {isFullFreePromo
                 ? 'Free with Promo Code'
                 : appliedPromo
-                ? `Discount applied: -₹${discountAmount}`
+                ? `Promo discount: -₹${discountAmount}`
+                : offerActive && offerLabel
+                ? offerLabel
                 : '30 Days Full Access'}
             </p>
           </div>
@@ -1487,6 +1492,7 @@ const MovieDetailsModal = ({
   onPlay,
   isSubscribed = false,
   subStatus = 'none',
+  activePlanPrice = MONTHLY_PLAN_PRICE,
   onOpenSubscribe
 }) => {
   const previewRef = useRef(null);
@@ -1648,7 +1654,7 @@ const MovieDetailsModal = ({
                   onClick={() => onOpenSubscribe && onOpenSubscribe()}
                   className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded bg-gradient-to-r from-[#E50914] to-amber-500 hover:opacity-95 text-white font-bold transition shadow-lg shrink-0"
                 >
-                  {subStatus === 'pending' ? 'Subscription Pending' : `Subscribe ₹${MONTHLY_PLAN_PRICE}/mo`}
+                  {subStatus === 'pending' ? 'Subscription Pending' : `Subscribe ₹${activePlanPrice}/mo`}
                 </button>
               ) : (
                 <button
@@ -2042,6 +2048,9 @@ export default function App() {
       return '';
     }
   });
+  const [offerEnabled, setOfferEnabled] = useState(false);
+  const [offerPrice, setOfferPrice] = useState('49');
+  const [offerComment, setOfferComment] = useState('Sankranthi Special Offer');
   const [saveSettingsMsg, setSaveSettingsMsg] = useState('');
   const [movieSaveMsg, setMovieSaveMsg] = useState('');
   const [view, setView] = useState('home');
@@ -2084,6 +2093,10 @@ export default function App() {
   const [subExpiry, setSubExpiry] = useState(0);
   const subDaysLeft = getSubRemainingDays(subExpiry);
   const isSubscribed = subStatus === 'approved' && subDaysLeft > 0;
+  const activePlanPrice =
+    offerEnabled && Number(offerPrice) > 0 && Number(offerPrice) < MONTHLY_PLAN_PRICE
+      ? Number(offerPrice)
+      : MONTHLY_PLAN_PRICE;
   const canBrowseHome = Boolean(currentUser) || testUnlocked;
 
   const pendingSubCount = subRequests.filter((r) => r.status === 'pending').length;
@@ -2244,11 +2257,16 @@ export default function App() {
       const session = getSavedSession();
       const token = safeText(session?.idToken);
       const doc = await fbGetFirestoreDoc(`artifacts/${appId}/public/data/settings/admin`, token).catch(() => null);
-      if (!cancelled && doc && typeof doc.proxyUrl === 'string') {
-        setProxyUrl(doc.proxyUrl);
-        try {
-          localStorage.setItem('cineplay_proxy', doc.proxyUrl);
-        } catch {}
+      if (!cancelled && doc) {
+        if (typeof doc.proxyUrl === 'string') {
+          setProxyUrl(doc.proxyUrl);
+          try {
+            localStorage.setItem('cineplay_proxy', doc.proxyUrl);
+          } catch {}
+        }
+        if (typeof doc.offerEnabled === 'boolean') setOfferEnabled(doc.offerEnabled);
+        if (doc.offerPrice !== undefined) setOfferPrice(String(doc.offerPrice));
+        if (typeof doc.offerComment === 'string') setOfferComment(doc.offerComment);
       }
       const promos = await fbListPromoCodes(token).catch(() => []);
       if (!cancelled && Array.isArray(promos)) {
@@ -2421,7 +2439,13 @@ export default function App() {
     } catch {}
     await fbSetFirestoreDoc(
       `artifacts/${appId}/public/data/settings/admin`,
-      { proxyUrl: proxyUrl.trim(), updatedAt: Date.now() },
+      {
+        proxyUrl: proxyUrl.trim(),
+        offerEnabled: Boolean(offerEnabled),
+        offerPrice: Math.max(1, Number(offerPrice) || 49),
+        offerComment: offerComment.trim(),
+        updatedAt: Date.now()
+      },
       token
     );
     setSaveSettingsMsg('Saved to Firebase!');
@@ -2828,7 +2852,7 @@ export default function App() {
                         ? 'Watch Free'
                         : isSubscribed
                         ? 'Play'
-                        : `Subscribe ₹${MONTHLY_PLAN_PRICE}/mo`}
+                        : `Subscribe ₹${activePlanPrice}/mo`}
                     </button>
                     <button
                       onClick={() => setSelectedMovie(featuredMovie)}
@@ -3027,7 +3051,16 @@ export default function App() {
 
               <div className="bg-[#181818] border border-white/10 rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-base font-bold text-white">Monthly Subscription (₹{MONTHLY_PLAN_PRICE}/mo)</h2>
+                  <h2 className="text-base font-bold text-white">
+                    Monthly Subscription (
+                    {offerEnabled && (
+                      <span className="line-through text-zinc-400 mr-1 font-normal">₹{MONTHLY_PLAN_PRICE}</span>
+                    )}
+                    ₹{activePlanPrice}/mo)
+                  </h2>
+                  {offerEnabled && offerComment && (
+                    <p className="text-[11px] font-bold text-amber-400 mt-0.5">{offerComment}</p>
+                  )}
                   <p className="text-xs text-zinc-400 mt-1">
                     {isSubscribed
                       ? `Active — ${subDaysLeft} days remaining (expires ${formatDate(subExpiry)})`
@@ -3478,6 +3511,57 @@ export default function App() {
               {/* TAB 3: SETTINGS */}
               {adminTab === 'settings' && (
                 <div className="space-y-6">
+                  {/* Offer Price Manager */}
+                  <div className="bg-zinc-950 border border-amber-500/30 rounded-xl p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold text-amber-400">Special Offer Price (Firebase Synced)</h3>
+                        <p className="text-xs text-zinc-400">Temporarily lower the ₹{MONTHLY_PLAN_PRICE}/mo plan price with a custom offer label.</p>
+                      </div>
+                      <label className="flex items-center gap-2 text-xs font-bold text-white cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={offerEnabled}
+                          onChange={(e) => setOfferEnabled(e.target.checked)}
+                          className="accent-amber-400 w-4 h-4"
+                        />
+                        {offerEnabled ? 'Offer ON' : 'Offer OFF'}
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <input
+                        type="number"
+                        min="1"
+                        max={MONTHLY_PLAN_PRICE - 1}
+                        value={offerPrice}
+                        onChange={(e) => setOfferPrice(e.target.value)}
+                        placeholder="Offer Price (₹)"
+                        className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-amber-300 font-bold outline-none focus:border-amber-400"
+                      />
+                      <input
+                        type="text"
+                        value={offerComment}
+                        onChange={(e) => setOfferComment(e.target.value)}
+                        placeholder="Offer Comment (e.g. Sankranthi Special Offer)"
+                        className="sm:col-span-2 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white outline-none focus:border-amber-400"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[11px] text-zinc-400">
+                        Preview: <span className="line-through mr-1">₹{MONTHLY_PLAN_PRICE}</span>
+                        <span className="text-emerald-400 font-bold">₹{activePlanPrice}/mo</span>
+                        {offerEnabled && offerComment ? ` • ${offerComment}` : ''}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleSaveAdminSettings}
+                        className="px-3.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-black text-xs font-bold transition"
+                      >
+                        Save Offer to Firebase
+                      </button>
+                    </div>
+                  </div>
+
                   <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <label className="text-xs font-semibold text-[#E50914] flex items-center gap-1.5">
@@ -3577,6 +3661,7 @@ export default function App() {
           currentUser={currentUser}
           isSubscribed={isSubscribed}
           subStatus={subStatus}
+          activePlanPrice={activePlanPrice}
           onOpenSubscribe={() => { setSelectedMovie(null); setShowSubModal(true); }}
           onSelectMovie={setSelectedMovie}
           onClose={() => setSelectedMovie(null)}
@@ -3591,6 +3676,9 @@ export default function App() {
         subDaysLeft={subDaysLeft}
         subExpiry={subExpiry}
         promoCodes={promoCodes}
+        basePlanPrice={activePlanPrice}
+        offerActive={offerEnabled && activePlanPrice < MONTHLY_PLAN_PRICE}
+        offerLabel={offerComment}
         onSubmitUtr={handleSubmitSubUtr}
         onActivateFreePromo={handleActivateFreePromo}
       />
