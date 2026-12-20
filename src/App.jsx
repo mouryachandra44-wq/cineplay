@@ -94,14 +94,29 @@ const fbSetFirestoreDoc = async (docPath, fieldsObj, idToken) => {
   const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
     firebaseConfig.projectId
   )}/databases/(default)/documents/${docPath}`;
-  await fetch(url, {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(idToken ? { Authorization: `Bearer ${idToken}` } : {})
-    },
-    body: JSON.stringify({ fields })
-  }).catch(() => {});
+  const doPatch = (useToken) =>
+    fetch(url, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(useToken && idToken ? { Authorization: `Bearer ${idToken}` } : {})
+      },
+      body: JSON.stringify({ fields })
+    });
+  try {
+    let res = await doPatch(true);
+    if (!res.ok && idToken) {
+      res = await doPatch(false);
+    }
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      console.error('Firestore PATCH failed:', docPath, res.status, errText);
+    }
+    return res.ok;
+  } catch (err) {
+    console.error('Firestore PATCH error:', docPath, err);
+    return false;
+  }
 };
 
 const fbGetFirestoreDoc = async (docPath, idToken) => {
@@ -241,10 +256,16 @@ const getMoviesCollectionUrl = () =>
   )}/databases/(default)/documents/artifacts/${encodeURIComponent(appId)}/public/data/movies`;
 
 const fbListMoviesCatalog = async (idToken) => {
-  const res = await fetch(getMoviesCollectionUrl(), {
+  let res = await fetch(getMoviesCollectionUrl(), {
     headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
   });
-  if (!res.ok) return null;
+  if (!res.ok && idToken) {
+    res = await fetch(getMoviesCollectionUrl());
+  }
+  if (!res.ok) {
+    console.error('Firestore list movies failed:', res.status);
+    return null;
+  }
   const data = await res.json();
   const docs = data.documents || [];
   if (!docs.length) return [];
@@ -284,7 +305,7 @@ const fbSaveMovieCatalogDoc = async (movie, idToken) => {
     ...movie,
     updatedAt: Date.now()
   };
-  await fbSetFirestoreDoc(
+  return fbSetFirestoreDoc(
     `artifacts/${appId}/public/data/movies/${encodeURIComponent(movie.id)}`,
     {
       id: payload.id,
@@ -1845,6 +1866,7 @@ export default function App() {
     }
   });
   const [saveSettingsMsg, setSaveSettingsMsg] = useState('');
+  const [movieSaveMsg, setMovieSaveMsg] = useState('');
   const [view, setView] = useState('home');
   const [adminUnlocked, setAdminUnlocked] = useState(false);
   const [adminTab, setAdminTab] = useState('movies');
@@ -2113,7 +2135,7 @@ export default function App() {
     else vid.pause();
   }, [heroInView, selectedMovie, playingData, heroPreviewEnded]);
 
-  const handleSaveMovie = (e) => {
+  const handleSaveMovie = async (e) => {
     e.preventDefault();
     if (!form.title.trim()) return;
     const cleanSources = form.sources.filter((s) => s.url.trim());
@@ -2129,7 +2151,10 @@ export default function App() {
     if (editingId) setMovies((prev) => prev.map((m) => (m.id === editingId ? payload : m)));
     else setMovies((prev) => [payload, ...prev]);
     const session = getSavedSession();
-    fbSaveMovieCatalogDoc(payload, safeText(session?.idToken));
+    setMovieSaveMsg('Saving to Firebase...');
+    const ok = await fbSaveMovieCatalogDoc(payload, safeText(session?.idToken));
+    setMovieSaveMsg(ok ? 'Saved to Firebase! Syncing to all users.' : 'Failed to save to Firebase (check console).');
+    setTimeout(() => setMovieSaveMsg(''), 3500);
     setForm(emptyForm);
     setEditingId(null);
   };
@@ -2908,9 +2933,10 @@ export default function App() {
                       <label className="flex items-center gap-2 text-emerald-400 font-semibold"><input type="checkbox" checked={Boolean(form.isFree)} onChange={(e) => setForm({ ...form, isFree: e.target.checked })} className="accent-emerald-400" /> Free Movie</label>
                       <label className="flex items-center gap-2"><input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} className="accent-[#E50914]" /> Enabled</label>
                     </div>
-                    <div className="flex gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
                       <button type="submit" className="px-5 py-2.5 rounded-lg bg-[#E50914] hover:bg-red-700 text-white font-bold text-sm transition">{editingId ? 'Update Movie' : 'Add Movie'}</button>
                       {editingId && <button type="button" onClick={() => { setForm(emptyForm); setEditingId(null); }} className="px-4 py-2.5 rounded-lg bg-zinc-800 text-white text-sm">Cancel</button>}
+                      {movieSaveMsg && <span className="text-xs font-semibold text-emerald-400">{movieSaveMsg}</span>}
                     </div>
                   </form>
 
