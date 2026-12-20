@@ -409,89 +409,6 @@ const fbDeletePromoCode = async (code, idToken) => {
   }).catch(() => {});
 };
 
-const fbListChatMessages = async (uid, idToken) => {
-  if (!uid) return [];
-  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-    firebaseConfig.projectId
-  )}/databases/(default)/documents/artifacts/${encodeURIComponent(appId)}/public/data/support_chats/${encodeURIComponent(uid)}/messages?pageSize=100`;
-  let res = await fetch(url, {
-    headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
-  });
-  if (!res.ok && idToken) res = await fetch(url);
-  if (!res.ok) return [];
-  const data = await res.json();
-  return (data.documents || [])
-    .map((d) => {
-      const f = d.fields || {};
-      return {
-        id: d.name.split('/').pop(),
-        sender: safeText(f.sender?.stringValue || 'user'),
-        text: safeText(f.text?.stringValue || ''),
-        userName: safeText(f.userName?.stringValue || 'User'),
-        userEmail: safeText(f.userEmail?.stringValue || ''),
-        createdAt: Number(f.createdAt?.integerValue ?? f.createdAt?.doubleValue ?? 0)
-      };
-    })
-    .sort((a, b) => a.createdAt - b.createdAt);
-};
-
-const fbSendChatMessage = async (uid, payload, idToken) => {
-  if (!uid || !payload?.text?.trim()) return false;
-  const msgId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-  const createdAt = Date.now();
-  const ok = await fbSetFirestoreDoc(
-    `artifacts/${appId}/public/data/support_chats/${encodeURIComponent(uid)}/messages/${msgId}`,
-    {
-      sender: safeText(payload.sender || 'user'),
-      text: payload.text.trim(),
-      userName: safeText(payload.userName || 'User'),
-      userEmail: safeText(payload.userEmail || ''),
-      createdAt
-    },
-    idToken
-  );
-  if (ok) {
-    await fbSetFirestoreDoc(
-      `artifacts/${appId}/public/data/support_chats/${encodeURIComponent(uid)}`,
-      {
-        uid,
-        userName: safeText(payload.userName || 'User'),
-        userEmail: safeText(payload.userEmail || ''),
-        lastMessage: payload.text.trim(),
-        lastSender: safeText(payload.sender || 'user'),
-        updatedAt: createdAt
-      },
-      idToken
-    );
-  }
-  return ok;
-};
-
-const fbListChatThreads = async (idToken) => {
-  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-    firebaseConfig.projectId
-  )}/databases/(default)/documents/artifacts/${encodeURIComponent(appId)}/public/data/support_chats?pageSize=100`;
-  let res = await fetch(url, {
-    headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
-  });
-  if (!res.ok && idToken) res = await fetch(url);
-  if (!res.ok) return [];
-  const data = await res.json();
-  return (data.documents || [])
-    .map((d) => {
-      const f = d.fields || {};
-      return {
-        uid: safeText(f.uid?.stringValue || d.name.split('/').pop()),
-        userName: safeText(f.userName?.stringValue || 'User'),
-        userEmail: safeText(f.userEmail?.stringValue || ''),
-        lastMessage: safeText(f.lastMessage?.stringValue || ''),
-        lastSender: safeText(f.lastSender?.stringValue || 'user'),
-        updatedAt: Number(f.updatedAt?.integerValue ?? f.updatedAt?.doubleValue ?? 0)
-      };
-    })
-    .sort((a, b) => b.updatedAt - a.updatedAt);
-};
-
 // ==================== INLINE SVG ICONS ====================
 const Play = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -949,23 +866,14 @@ const AuthModal = ({ initialMode = 'login', onClose, onAuthSuccess }) => {
                   <option value="Other">Other</option>
                   <option value="Prefer not to say">Prefer not to say</option>
                 </select>
-                <div className="relative w-full">
-                  <input
-                    type="date"
-                    value={dob}
-                    onChange={(e) => setDob(e.target.value)}
-                    aria-label="Date of Birth"
-                    title="Date of Birth"
-                    className={`w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-[#E50914] text-sm outline-none ${
-                      dob ? 'text-white' : 'text-transparent focus:text-white'
-                    }`}
-                  />
-                  {!dob && (
-                    <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm text-zinc-400">
-                      Date of birth
-                    </span>
-                  )}
-                </div>
+                <input
+                  type="date"
+                  value={dob}
+                  onChange={(e) => setDob(e.target.value)}
+                  aria-label="Date of Birth"
+                  title="Date of Birth"
+                  className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-[#E50914] text-sm text-white outline-none"
+                />
               </div>
             </>
           )}
@@ -2304,15 +2212,6 @@ export default function App() {
   const [manualSubNote, setManualSubNote] = useState('');
   const [manualSubMsg, setManualSubMsg] = useState('');
   const [manualSubLoading, setManualSubLoading] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
-  const [chatMessages, setChatMessages] = useState([]);
-  const [chatInput, setChatInput] = useState('');
-  const [chatSending, setChatSending] = useState(false);
-  const [chatThreads, setChatThreads] = useState([]);
-  const [selectedChatUid, setSelectedChatUid] = useState('');
-  const [adminChatMessages, setAdminChatMessages] = useState([]);
-  const [adminChatInput, setAdminChatInput] = useState('');
-  const [adminChatSending, setAdminChatSending] = useState(false);
   const [promoCodes, setPromoCodes] = useState([]);
   const [newPromoCode, setNewPromoCode] = useState('');
   const [newPromoDiscount, setNewPromoDiscount] = useState('50');
@@ -2508,8 +2407,7 @@ export default function App() {
   const heroStartOffsetRef = useRef(0);
   const [heroPreviewReady, setHeroPreviewReady] = useState(false);
   const [heroPreviewEnded, setHeroPreviewEnded] = useState(false);
-  const [heroMuted, setHeroMuted] = useState(true);
-  const [userInteracted, setUserInteracted] = useState(false);
+  const [heroMuted, setHeroMuted] = useState(false);
   const [heroInView, setHeroInView] = useState(true);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -2549,36 +2447,6 @@ export default function App() {
   };
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
-
-  const handleSaveMovie = async (e) => {
-    e.preventDefault();
-    const cleanTitle = safeText(form.title).trim();
-    if (!cleanTitle) return;
-    const id = editingId || `m_${Date.now()}`;
-    const cleanSources = Array.isArray(form.sources)
-      ? form.sources.filter((s) => safeText(s?.url).trim())
-      : [];
-    const nextMovie = {
-      ...form,
-      id,
-      title: cleanTitle,
-      year: Number(form.year) || 2025,
-      rating: Number(form.rating) || 8.0,
-      sources: cleanSources,
-      updatedAt: Date.now()
-    };
-    setMovies((prev) => {
-      const exists = prev.some((m) => m.id === id);
-      return exists ? prev.map((m) => (m.id === id ? nextMovie : m)) : [nextMovie, ...prev];
-    });
-    const session = getSavedSession();
-    setMovieSaveMsg('Saving to Firebase...');
-    const ok = await fbSaveMovieCatalogDoc(nextMovie, safeText(session?.idToken));
-    setMovieSaveMsg(ok ? 'Saved to Firebase!' : 'Saved locally (check Firebase rules).');
-    setTimeout(() => setMovieSaveMsg(''), 3000);
-    setEditingId(null);
-    setForm(emptyForm);
-  };
 
   useEffect(() => {
     try {
@@ -2661,10 +2529,9 @@ export default function App() {
   useEffect(() => {
     document.title = 'CinePlay — Stream Movies & Shows';
     const checkHash = () => {
-      const h = window.location.hash.toLowerCase();
-      if (h === '#admin') {
+      if (window.location.hash === '#admin') {
         setView('admin');
-      } else if (h === '#test') {
+      } else if (window.location.hash === '#test') {
         setView('home');
         setTestPinInput('');
         setTestPinError('');
@@ -2673,11 +2540,7 @@ export default function App() {
     };
     checkHash();
     window.addEventListener('hashchange', checkHash);
-    window.addEventListener('popstate', checkHash);
-    return () => {
-      window.removeEventListener('hashchange', checkHash);
-      window.removeEventListener('popstate', checkHash);
-    };
+    return () => window.removeEventListener('hashchange', checkHash);
   }, []);
 
   const activeMovies = useMemo(() => movies.filter((m) => m.enabled !== false), [movies]);
@@ -2709,74 +2572,61 @@ export default function App() {
   useEffect(() => {
     setHeroPreviewReady(false);
     setHeroPreviewEnded(false);
-    setHeroMuted(!userInteracted);
+    setHeroMuted(false);
     heroStartOffsetRef.current = 0;
-  }, [heroPreviewUrl, userInteracted]);
+  }, [heroPreviewUrl]);
 
   useEffect(() => {
-    const onFirstInteract = () => {
-      setUserInteracted(true);
-      setHeroMuted(false);
-      const vid = heroVideoRef.current;
-      if (vid && heroInView && !selectedMovie && !playingData) {
-        vid.muted = false;
-        vid.volume = 1;
-        vid.play().catch(() => {
-          vid.muted = true;
-          setHeroMuted(true);
-        });
-      }
-    };
-    window.addEventListener('pointerdown', onFirstInteract, { once: true });
-    window.addEventListener('keydown', onFirstInteract, { once: true });
-    return () => {
-      window.removeEventListener('pointerdown', onFirstInteract);
-      window.removeEventListener('keydown', onFirstInteract);
-    };
-  }, [heroInView, selectedMovie, playingData]);
+    const el = heroSectionRef.current;
+    if (!el || isFiltering) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setHeroInView(entry.isIntersecting),
+      { threshold: 0.25 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [featuredMovie?.id, isFiltering, view]);
 
   useEffect(() => {
-    if (!currentUser?.id) {
-      setChatMessages([]);
-      return;
-    }
-    let cancelled = false;
-    const syncUserChat = async () => {
-      const session = getSavedSession();
-      const rows = await fbListChatMessages(currentUser.id, safeText(session?.idToken)).catch(() => []);
-      if (!cancelled) setChatMessages(rows);
-    };
-    syncUserChat();
-    const interval = setInterval(syncUserChat, 3500);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, [currentUser?.id, chatOpen]);
+    const vid = heroVideoRef.current;
+    if (!vid || heroPreviewEnded) return;
+    if (heroInView && !selectedMovie && !playingData) vid.play().catch(() => {});
+    else vid.pause();
+  }, [heroInView, selectedMovie, playingData, heroPreviewEnded]);
 
-  useEffect(() => {
-    if (!adminUnlocked || adminTab !== 'chat') return;
-    let cancelled = false;
-    const syncAdminChats = async () => {
-      const session = getSavedSession();
-      const token = safeText(session?.idToken);
-      const threads = await fbListChatThreads(token).catch(() => []);
-      if (cancelled) return;
-      setChatThreads(threads);
-      const activeUid = selectedChatUid || threads[0]?.uid || '';
-      if (activeUid && !selectedChatUid) setSelectedChatUid(activeUid);
-      if (activeUid) {
-        const msgs = await fbListChatMessages(activeUid, token).catch(() => []);
-        if (!cancelled) setAdminChatMessages(msgs);
-      }
+  const handleSaveMovie = async (e) => {
+    e.preventDefault();
+    if (!form.title.trim()) return;
+    const cleanSources = form.sources.filter((s) => s.url.trim());
+    const nextSortOrder = editingId
+      ? Number(form.sortOrder ?? 9999)
+      : movies.reduce((max, m) => Math.max(max, Number(m.sortOrder ?? 0)), -1) + 1;
+    const payload = {
+      ...form,
+      id: editingId || `m_${Date.now()}`,
+      year: Number(form.year) || 2025,
+      rating: Number(form.rating) || 8.0,
+      recentlyAdded: Boolean(form.recentlyAdded),
+      recentlyAddedText:
+        safeText(form.recentlyAddedText).trim() ||
+        safeText(recentBadgeDefault).trim() ||
+        'Recently Added',
+      rentPrice: Number(form.rentPrice) || 49,
+      rentHours: Number(form.rentHours) || 48,
+      sortOrder: nextSortOrder,
+      sources: cleanSources
     };
-    syncAdminChats();
-    const interval = setInterval(syncAdminChats, 3500);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, [adminUnlocked, adminTab, selectedChatUid]);
+    if (editingId) setMovies((prev) => prev.map((m) => (m.id === editingId ? payload : m)));
+    else setMovies((prev) => [...prev, payload]);
+    const session = getSavedSession();
+    setMovieSaveMsg('Saving to Firebase...');
+    const ok = await fbSaveMovieCatalogDoc(payload, safeText(session?.idToken));
+    setMovieSaveMsg(ok ? 'Saved to Firebase! Syncing to all users.' : 'Failed to save to Firebase (check console).');
+    setTimeout(() => setMovieSaveMsg(''), 3500);
+    setForm(emptyForm);
+    setEditingId(null);
+  };
+
   const handleMoveMovie = async (index, direction) => {
     const targetIndex = index + direction;
     if (targetIndex < 0 || targetIndex >= movies.length) return;
@@ -2923,96 +2773,63 @@ export default function App() {
   };
 
   const loadSubRequests = async () => {
+    const session = getSavedSession();
+    const token = safeText(session?.idToken);
     setLoadingSubRequests(true);
     try {
-      const session = getSavedSession();
-      const rows = await fbListAllSubRequests(safeText(session?.idToken));
-      rows.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-      setSubRequests(rows);
+      const list = await fbListAllSubRequests(token);
+      list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      setSubRequests(list);
     } finally {
       setLoadingSubRequests(false);
     }
   };
 
-  const handleReviewSub = async (req, nextStatus, customDays = null) => {
+  useEffect(() => {
+    if (!adminUnlocked) return;
+    loadSubRequests();
+    const interval = setInterval(loadSubRequests, 5000);
+    return () => clearInterval(interval);
+  }, [adminUnlocked]);
+  const handleReviewSub = async (req, decision, customDays = MONTHLY_PLAN_DAYS) => {
     const session = getSavedSession();
     const token = safeText(session?.idToken);
-    const days = Math.max(1, Number(customDays ?? MONTHLY_PLAN_DAYS) || MONTHLY_PLAN_DAYS);
-    const expiry = nextStatus === 'approved' ? Date.now() + days * 24 * 60 * 60 * 1000 : 0;
+    const days = Math.max(0, Number(customDays) || 0);
+    const expiry =
+      decision === 'approved'
+        ? days > 0
+          ? Date.now() + days * 24 * 60 * 60 * 1000
+          : Date.now()
+        : 0;
     const updatedFields = {
-      status: nextStatus,
+      uid: req.uid,
+      userName: safeText(req.userName || 'User'),
+      userEmail: safeText(req.userEmail || ''),
+      amount: Number(req.amount || MONTHLY_PLAN_PRICE),
+      utrRef: safeText(req.utrRef || ''),
+      status: decision,
       expiry,
-      updatedAt: Date.now(),
       reviewedAt: Date.now()
     };
-    await fbSetFirestoreDoc(`artifacts/${appId}/subscription_requests/${encodeURIComponent(req.docId)}`, updatedFields, token);
+    await fbSetFirestoreDoc(
+      `artifacts/${appId}/subscription_requests/${encodeURIComponent(req.docId)}`,
+      updatedFields,
+      token
+    );
     if (req.uid) {
-      await fbSetFirestoreDoc(`artifacts/${appId}/users/${req.uid}/subscription/info`, updatedFields, token);
+      await fbSetFirestoreDoc(
+        `artifacts/${appId}/users/${req.uid}/subscription/info`,
+        updatedFields,
+        token
+      );
     }
-    if (currentUser?.id && req.uid === currentUser.id) {
-      setSubStatus(nextStatus);
+    if (currentUser?.id === req.uid) {
+      setSubStatus(decision);
       setSubExpiry(expiry);
     }
-    setSubRequests((prev) => prev.map((item) => (item.docId === req.docId ? { ...item, ...updatedFields } : item)));
-  };
-
-  const handleSendUserChat = async (e) => {
-    e.preventDefault();
-    if (!currentUser?.id || !chatInput.trim() || chatSending) return;
-    setChatSending(true);
-    try {
-      const session = getSavedSession();
-      const text = chatInput.trim();
-      const ok = await fbSendChatMessage(
-        currentUser.id,
-        {
-          sender: 'user',
-          text,
-          userName: safeText(currentUser.name || 'User'),
-          userEmail: safeText(currentUser.email || '')
-        },
-        safeText(session?.idToken)
-      );
-      if (ok) {
-        setChatInput('');
-        setChatMessages((prev) => [
-          ...prev,
-          { id: `local_${Date.now()}`, sender: 'user', text, createdAt: Date.now() }
-        ]);
-      }
-    } finally {
-      setChatSending(false);
-    }
-  };
-
-  const handleSendAdminChat = async (e) => {
-    e.preventDefault();
-    if (!selectedChatUid || !adminChatInput.trim() || adminChatSending) return;
-    setAdminChatSending(true);
-    try {
-      const session = getSavedSession();
-      const thread = chatThreads.find((t) => t.uid === selectedChatUid);
-      const text = adminChatInput.trim();
-      const ok = await fbSendChatMessage(
-        selectedChatUid,
-        {
-          sender: 'admin',
-          text,
-          userName: safeText(thread?.userName || 'User'),
-          userEmail: safeText(thread?.userEmail || '')
-        },
-        safeText(session?.idToken)
-      );
-      if (ok) {
-        setAdminChatInput('');
-        setAdminChatMessages((prev) => [
-          ...prev,
-          { id: `local_${Date.now()}`, sender: 'admin', text, createdAt: Date.now() }
-        ]);
-      }
-    } finally {
-      setAdminChatSending(false);
-    }
+    setSubRequests((prev) =>
+      prev.map((item) => (item.docId === req.docId ? { ...item, ...updatedFields } : item))
+    );
   };
 
   const handleManualActivateSub = async (e) => {
@@ -3312,18 +3129,15 @@ export default function App() {
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthModalMode('login');
-                    setShowAuthModal(true);
-                  }}
-                  className="px-3.5 py-1.5 rounded-full bg-white hover:bg-zinc-200 text-black text-xs sm:text-sm font-bold flex items-center gap-1.5 transition"
-                >
-                  <UserIcon className="w-4 h-4" /> Sign In
-                </button>
-              </div>
+              <button
+                onClick={() => {
+                  setAuthModalMode('login');
+                  setShowAuthModal(true);
+                }}
+                className="px-3.5 py-1.5 rounded-full bg-white hover:bg-zinc-200 text-black text-xs sm:text-sm font-bold flex items-center gap-1.5 transition"
+              >
+                <UserIcon className="w-4 h-4" /> Sign In
+              </button>
             )}
           </div>
         </div>
@@ -3609,28 +3423,15 @@ export default function App() {
                   Please create an account or log in to browse movies, resume playback, and manage your rentals.
                 </p>
               </div>
-              <div className="flex flex-col sm:flex-row gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthModalMode('login');
-                    setShowAuthModal(true);
-                  }}
-                  className="flex-1 py-3 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold text-sm sm:text-base transition"
-                >
-                  Sign In
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthModalMode('signup');
-                    setShowAuthModal(true);
-                  }}
-                  className="flex-1 py-3 rounded-full bg-[#E50914] hover:bg-red-700 text-white font-bold text-sm sm:text-base transition shadow-lg"
-                >
-                  Create Account
-                </button>
-              </div>
+              <button
+                onClick={() => {
+                  setAuthModalMode('login');
+                  setShowAuthModal(true);
+                }}
+                className="w-full py-3 rounded-full bg-[#E50914] hover:bg-red-700 text-white font-bold text-sm sm:text-base transition shadow-lg"
+              >
+                Sign In / Create Account
+              </button>
             </div>
           </main>
         )
@@ -3801,7 +3602,7 @@ export default function App() {
       )}
 
       {/* ==================== ADMIN VIEW ==================== */}
-      {view === 'admin' && window.location.hash === '#admin' && (
+      {view === 'admin' && (
         <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
           {!adminUnlocked ? (
             <form
@@ -3813,7 +3614,7 @@ export default function App() {
               className="max-w-sm mx-auto mt-16 bg-zinc-950 border border-zinc-800 rounded-2xl p-6 text-center space-y-4"
             >
               <Shield className="w-10 h-10 text-amber-400 mx-auto" />
-              <h2 className="text-xl font-bold text-white">Restricted Access</h2>
+              <h2 className="text-xl font-bold text-white">Admin Dashboard</h2>
               <input
                 type="password"
                 value={pinInput}
@@ -3822,7 +3623,7 @@ export default function App() {
                 className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-center text-white tracking-widest outline-none focus:border-amber-500"
               />
               {pinError && <p className="text-xs text-red-400">{pinError}</p>}
-              <button type="submit" className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold">Unlock</button>
+              <button type="submit" className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold">Unlock Admin</button>
             </form>
           ) : (
             <div className="space-y-6">
@@ -3846,7 +3647,6 @@ export default function App() {
                 {[
                   { id: 'movies', label: 'Movies', count: movies.length },
                   { id: 'subscriptions', label: 'Subscriptions', count: pendingSubCount, alert: pendingSubCount > 0 },
-                  { id: 'chat', label: 'Chat', count: chatThreads.filter((t) => t.lastSender === 'user').length, alert: chatThreads.some((t) => t.lastSender === 'user') },
                   { id: 'settings', label: 'Settings', count: 0 }
                 ].map((tab) => (
                   <button
@@ -4115,90 +3915,82 @@ export default function App() {
                                   <span className="text-emerald-400 font-semibold">{daysLeft}d left</span> (Expires {formatDate(req.expiry)})
                                 </p>
                               </div>
+                              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  value={inputVal}
+                                  onChange={(e) =>
+                                    setEditSubDaysMap((prev) => ({ ...prev, [req.docId]: e.target.value }))
+                                  }
+                                  className="w-16 px-2 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-xs text-white text-center outline-none focus:border-emerald-400"
+                                  title="Set remaining days"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleReviewSub(req, 'approved', Number(inputVal))}
+                                  className="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold"
+                                >
+                                  Save Days
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleReviewSub(req, 'rejected')}
+                                  className="px-3 py-1.5 rounded-lg bg-red-900/70 hover:bg-red-800 text-red-200 text-xs font-bold"
+                                >
+                                  Revoke
+                                </button>
+                              </div>
                             </div>
                           );
                         })
                     )}
                   </div>
-                </div>
-              )}
 
-              {/* TAB 2.5: USER CHAT */}
-              {adminTab === 'chat' && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden min-h-[460px]">
-                  <div className="border-b md:border-b-0 md:border-r border-zinc-800 divide-y divide-zinc-900">
-                    <div className="p-3.5 text-xs font-bold uppercase tracking-wider text-zinc-400">
-                      User Chats ({chatThreads.length})
+                  <div className="bg-zinc-950 border border-amber-500/30 rounded-2xl overflow-hidden divide-y divide-zinc-900">
+                    <div className="p-4 flex items-center justify-between gap-4">
+                      <div>
+                        <h2 className="text-base font-bold text-amber-400">
+                          Expired Subscriptions ({subRequests.filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) <= 0).length})
+                        </h2>
+                        <p className="text-xs text-zinc-400">Users whose plan has expired. Renew for 30 days or set custom days.</p>
+                      </div>
                     </div>
-                    {chatThreads.length === 0 ? (
-                      <div className="p-4 text-xs text-zinc-500">No user messages yet.</div>
+                    {subRequests.filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) <= 0).length === 0 ? (
+                      <div className="p-4 text-xs text-zinc-400">No expired subscriptions.</div>
                     ) : (
-                      chatThreads.map((t) => (
-                        <button
-                          key={t.uid}
-                          type="button"
-                          onClick={() => setSelectedChatUid(t.uid)}
-                          className={`w-full p-3.5 text-left transition ${
-                            selectedChatUid === t.uid ? 'bg-white/10' : 'hover:bg-white/5'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="text-sm font-bold text-white truncate">{t.userName || 'User'}</p>
-                            {t.lastSender === 'user' && (
-                              <span className="w-2 h-2 rounded-full bg-[#E50914] shrink-0" />
-                            )}
-                          </div>
-                          <p className="text-[11px] text-zinc-400 truncate">{t.userEmail || t.uid}</p>
-                          <p className="text-xs text-zinc-300 truncate mt-1">{t.lastMessage}</p>
-                        </button>
-                      ))
-                    )}
-                  </div>
-
-                  <div className="md:col-span-2 flex flex-col justify-between">
-                    <div className="p-3.5 border-b border-zinc-800 flex items-center justify-between">
-                      <span className="text-sm font-bold text-white">
-                        {chatThreads.find((t) => t.uid === selectedChatUid)?.userName || 'Select a user'}
-                      </span>
-                      <span className="text-[11px] text-zinc-400 truncate">
-                        {chatThreads.find((t) => t.uid === selectedChatUid)?.userEmail || ''}
-                      </span>
-                    </div>
-                    <div className="flex-1 p-4 space-y-2.5 overflow-y-auto max-h-[340px]">
-                      {adminChatMessages.length === 0 ? (
-                        <p className="text-xs text-zinc-500 text-center py-10">No messages in this conversation.</p>
-                      ) : (
-                        adminChatMessages.map((m) => (
-                          <div
-                            key={m.id}
-                            className={`max-w-[80%] px-3.5 py-2 rounded-2xl text-xs ${
-                              m.sender === 'admin'
-                                ? 'ml-auto bg-[#E50914] text-white'
-                                : 'bg-zinc-900 text-zinc-100 border border-zinc-800'
-                            }`}
-                          >
-                            <p>{m.text}</p>
+                      subRequests
+                        .filter((r) => r.status === 'approved' && getSubRemainingDays(r.expiry) <= 0)
+                        .map((req) => (
+                          <div key={req.docId} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="space-y-0.5 min-w-0">
+                              <p className="text-sm font-semibold text-white truncate">
+                                {req.userName || 'User'} <span className="text-xs text-zinc-400 font-normal">({req.userEmail || req.uid})</span>
+                              </p>
+                              <p className="text-xs text-zinc-400 break-all">
+                                ₹{req.amount} • UTR: <span className="font-mono text-zinc-300">{req.utrRef || '—'}</span> •{' '}
+                                <span className="text-red-400 font-semibold">Expired</span> ({formatDate(req.expiry)})
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleReviewSub(req, 'approved', MONTHLY_PLAN_DAYS)}
+                                className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-black text-xs font-bold"
+                              >
+                                Renew (30d)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleReviewSub(req, 'rejected')}
+                                className="px-3 py-1.5 rounded-lg bg-red-900/70 hover:bg-red-800 text-red-200 text-xs font-bold"
+                              >
+                                Remove
+                              </button>
+                            </div>
                           </div>
                         ))
-                      )}
-                    </div>
-                    <form onSubmit={handleSendAdminChat} className="p-3 border-t border-zinc-800 flex gap-2">
-                      <input
-                        type="text"
-                        value={adminChatInput}
-                        onChange={(e) => setAdminChatInput(e.target.value)}
-                        placeholder="Reply to user..."
-                        disabled={!selectedChatUid}
-                        className="flex-1 px-3.5 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-white outline-none focus:border-[#E50914]"
-                      />
-                      <button
-                        type="submit"
-                        disabled={!selectedChatUid || adminChatSending}
-                        className="px-4 py-2 rounded-xl bg-[#E50914] hover:bg-red-700 disabled:opacity-50 text-white text-xs font-bold transition"
-                      >
-                        Send
-                      </button>
-                    </form>
+                    )}
                   </div>
                 </div>
               )}
@@ -4398,78 +4190,72 @@ export default function App() {
                     />
                     {saveSettingsMsg && <p className="text-xs text-emerald-400 font-medium">{saveSettingsMsg}</p>}
                   </div>
+
+                  {/* Promo Codes Manager */}
+                  <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-4">
+                    <div>
+                      <h3 className="text-sm font-bold text-white">Promo Codes (Firebase Synced)</h3>
+                      <p className="text-xs text-zinc-400">Create discount codes for the ₹{MONTHLY_PLAN_PRICE}/mo plan (e.g. ₹50 off → pay ₹49, or ₹99 off → 100% Free).</p>
+                    </div>
+                    <form onSubmit={handleAddPromoCode} className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        required
+                        placeholder="Code (e.g. SAVE50 or FREE99)"
+                        value={newPromoCode}
+                        onChange={(e) => setNewPromoCode(e.target.value.toUpperCase())}
+                        className="flex-1 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white uppercase outline-none focus:border-amber-400"
+                      />
+                      <input
+                        type="number"
+                        required
+                        min="1"
+                        max={MONTHLY_PLAN_PRICE}
+                        placeholder="Discount ₹"
+                        value={newPromoDiscount}
+                        onChange={(e) => setNewPromoDiscount(e.target.value)}
+                        className="w-full sm:w-28 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white outline-none focus:border-amber-400"
+                      />
+                      <button
+                        type="submit"
+                        className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-black text-xs font-bold transition"
+                      >
+                        Add Code
+                      </button>
+                    </form>
+                    {promoSaveMsg && <p className="text-xs text-emerald-400 font-semibold">{promoSaveMsg}</p>}
+                    <div className="divide-y divide-zinc-900 border border-zinc-900 rounded-lg overflow-hidden">
+                      {promoCodes.length === 0 ? (
+                        <div className="p-3 text-xs text-zinc-400">No promo codes added yet.</div>
+                      ) : (
+                        promoCodes.map((p) => (
+                          <div key={p.code} className="p-3 flex items-center justify-between gap-3">
+                            <div>
+                              <span className="font-mono text-sm font-bold text-amber-400">{p.code}</span>
+                              <span className="text-xs text-zinc-400 ml-2">
+                                {p.discount >= MONTHLY_PLAN_PRICE
+                                  ? `₹${MONTHLY_PLAN_PRICE} off (100% FREE)`
+                                  : `₹${p.discount} off → pay ₹${MONTHLY_PLAN_PRICE - p.discount}`}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleDeletePromoCode(p.code)}
+                              className="p-1.5 rounded-lg bg-zinc-900 hover:bg-red-900 text-red-400 transition"
+                              title="Delete Promo Code"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
           )}
         </main>
-      )}
-
-      {/* ==================== USER CHAT WIDGET ==================== */}
-      {currentUser && view !== 'admin' && (
-        <div className="fixed bottom-5 right-5 z-40">
-          {chatOpen ? (
-            <div className="w-80 sm:w-96 bg-[#181818] border border-zinc-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[460px]">
-              <div className="px-4 py-3 bg-zinc-950 border-b border-zinc-800 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-bold text-white">Chat with Admin</p>
-                  <p className="text-[10px] text-emerald-400">Real-time support</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setChatOpen(false)}
-                  className="p-1.5 rounded-full bg-white/10 hover:bg-[#E50914] text-white transition"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="flex-1 p-3.5 space-y-2 overflow-y-auto min-h-[240px]">
-                {chatMessages.length === 0 ? (
-                  <p className="text-xs text-zinc-400 text-center py-8">
-                    Have a question about payments or movies? Message Admin here.
-                  </p>
-                ) : (
-                  chatMessages.map((m) => (
-                    <div
-                      key={m.id}
-                      className={`max-w-[82%] px-3 py-2 rounded-2xl text-xs ${
-                        m.sender === 'user'
-                          ? 'ml-auto bg-[#E50914] text-white'
-                          : 'bg-zinc-900 text-zinc-100 border border-zinc-800'
-                      }`}
-                    >
-                      <p>{m.text}</p>
-                    </div>
-                  ))
-                )}
-              </div>
-              <form onSubmit={handleSendUserChat} className="p-2.5 bg-zinc-950 border-t border-zinc-800 flex gap-2">
-                <input
-                  type="text"
-                  value={chatInput}
-                  onChange={(e) => setChatInput(e.target.value)}
-                  placeholder="Type a message..."
-                  className="flex-1 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-white outline-none focus:border-[#E50914]"
-                />
-                <button
-                  type="submit"
-                  disabled={chatSending}
-                  className="px-3.5 py-2 rounded-xl bg-[#E50914] hover:bg-red-700 disabled:opacity-50 text-white text-xs font-bold transition"
-                >
-                  Send
-                </button>
-              </form>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setChatOpen(true)}
-              className="px-4 py-3 rounded-full bg-[#E50914] hover:bg-red-700 text-white text-xs sm:text-sm font-bold shadow-2xl flex items-center gap-2 transition"
-            >
-              <span>Chat with Admin</span>
-            </button>
-          )}
-        </div>
       )}
 
       {/* ==================== MODALS ==================== */}
