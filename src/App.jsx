@@ -2519,7 +2519,12 @@ export default function App() {
     const session = getSavedSession();
     const token = safeText(session?.idToken);
     const days = Math.max(0, Number(customDays) || 0);
-    const expiry = decision === 'approved' && days > 0 ? Date.now() + days * 24 * 60 * 60 * 1000 : 0;
+    const expiry =
+      decision === 'approved'
+        ? days > 0
+          ? Date.now() + days * 24 * 60 * 60 * 1000
+          : Date.now()
+        : 0;
     const updatedFields = {
       uid: req.uid,
       userName: safeText(req.userName || 'User'),
