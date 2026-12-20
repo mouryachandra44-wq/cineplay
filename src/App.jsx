@@ -2550,6 +2550,36 @@ export default function App() {
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
 
+  const handleSaveMovie = async (e) => {
+    e.preventDefault();
+    const cleanTitle = safeText(form.title).trim();
+    if (!cleanTitle) return;
+    const id = editingId || `m_${Date.now()}`;
+    const cleanSources = Array.isArray(form.sources)
+      ? form.sources.filter((s) => safeText(s?.url).trim())
+      : [];
+    const nextMovie = {
+      ...form,
+      id,
+      title: cleanTitle,
+      year: Number(form.year) || 2025,
+      rating: Number(form.rating) || 8.0,
+      sources: cleanSources,
+      updatedAt: Date.now()
+    };
+    setMovies((prev) => {
+      const exists = prev.some((m) => m.id === id);
+      return exists ? prev.map((m) => (m.id === id ? nextMovie : m)) : [nextMovie, ...prev];
+    });
+    const session = getSavedSession();
+    setMovieSaveMsg('Saving to Firebase...');
+    const ok = await fbSaveMovieCatalogDoc(nextMovie, safeText(session?.idToken));
+    setMovieSaveMsg(ok ? 'Saved to Firebase!' : 'Saved locally (check Firebase rules).');
+    setTimeout(() => setMovieSaveMsg(''), 3000);
+    setEditingId(null);
+    setForm(emptyForm);
+  };
+
   useEffect(() => {
     try {
       localStorage.setItem('cineplay_movies', JSON.stringify(movies));
@@ -2631,9 +2661,10 @@ export default function App() {
   useEffect(() => {
     document.title = 'CinePlay — Stream Movies & Shows';
     const checkHash = () => {
-      if (window.location.hash === '#admin') {
+      const h = window.location.hash.toLowerCase();
+      if (h === '#admin') {
         setView('admin');
-      } else if (window.location.hash === '#test') {
+      } else if (h === '#test') {
         setView('home');
         setTestPinInput('');
         setTestPinError('');
@@ -2642,7 +2673,11 @@ export default function App() {
     };
     checkHash();
     window.addEventListener('hashchange', checkHash);
-    return () => window.removeEventListener('hashchange', checkHash);
+    window.addEventListener('popstate', checkHash);
+    return () => {
+      window.removeEventListener('hashchange', checkHash);
+      window.removeEventListener('popstate', checkHash);
+    };
   }, []);
 
   const activeMovies = useMemo(() => movies.filter((m) => m.enabled !== false), [movies]);
@@ -3277,16 +3312,18 @@ export default function App() {
                 )}
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthModalMode('login');
-                  setShowAuthModal(true);
-                }}
-                className="px-3.5 py-1.5 rounded-full bg-white hover:bg-zinc-200 text-black text-xs sm:text-sm font-bold flex items-center gap-1.5 transition"
-              >
-                <UserIcon className="w-4 h-4" /> Sign In
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthModalMode('login');
+                    setShowAuthModal(true);
+                  }}
+                  className="px-3.5 py-1.5 rounded-full bg-white hover:bg-zinc-200 text-black text-xs sm:text-sm font-bold flex items-center gap-1.5 transition"
+                >
+                  <UserIcon className="w-4 h-4" /> Sign In
+                </button>
+              </div>
             )}
           </div>
         </div>
@@ -3764,7 +3801,7 @@ export default function App() {
       )}
 
       {/* ==================== ADMIN VIEW ==================== */}
-      {view === 'admin' && (
+      {view === 'admin' && window.location.hash === '#admin' && (
         <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
           {!adminUnlocked ? (
             <form
@@ -3776,7 +3813,7 @@ export default function App() {
               className="max-w-sm mx-auto mt-16 bg-zinc-950 border border-zinc-800 rounded-2xl p-6 text-center space-y-4"
             >
               <Shield className="w-10 h-10 text-amber-400 mx-auto" />
-              <h2 className="text-xl font-bold text-white">Admin Dashboard</h2>
+              <h2 className="text-xl font-bold text-white">Restricted Access</h2>
               <input
                 type="password"
                 value={pinInput}
@@ -3785,7 +3822,7 @@ export default function App() {
                 className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-center text-white tracking-widest outline-none focus:border-amber-500"
               />
               {pinError && <p className="text-xs text-red-400">{pinError}</p>}
-              <button type="submit" className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold">Unlock Admin</button>
+              <button type="submit" className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold">Unlock</button>
             </form>
           ) : (
             <div className="space-y-6">
