@@ -280,6 +280,8 @@ const fbListMoviesCatalog = async (idToken) => {
       trending: Boolean(f.trending?.booleanValue),
       upcoming: Boolean(f.upcoming?.booleanValue),
       releaseDate: safeText(f.releaseDate?.stringValue),
+      recentlyAdded: Boolean(f.recentlyAdded?.booleanValue),
+      recentlyAddedText: safeText(f.recentlyAddedText?.stringValue || ''),
       isFree: Boolean(f.isFree?.booleanValue),
       enabled: f.enabled?.booleanValue !== false,
       sortOrder: Number(f.sortOrder?.integerValue ?? f.sortOrder?.doubleValue ?? 9999),
@@ -313,6 +315,8 @@ const fbSaveMovieCatalogDoc = async (movie, idToken) => {
       upcoming: Boolean(movie.upcoming),
       releaseDate: safeText(movie.releaseDate),
       isFree: Boolean(movie.isFree),
+      recentlyAdded: Boolean(movie.recentlyAdded),
+      recentlyAddedText: safeText(movie.recentlyAddedText || ''),
       enabled: movie.enabled !== false,
       sortOrder: Number(movie.sortOrder ?? 9999),
       updatedAt: Date.now(),
@@ -1805,7 +1809,7 @@ const MovieDetailsModal = ({
 };
 
 // ==================== MOVIE CARD & ROW ====================
-const MovieCard = ({ movie, idx, ranked, onSelect }) => {
+const MovieCard = ({ movie, idx, ranked, onSelect, defaultRecentLabel = 'Recently Added' }) => {
   const [showPreview, setShowPreview] = useState(false);
   const [isReady, setIsReady] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
@@ -1820,6 +1824,10 @@ const MovieCard = ({ movie, idx, ranked, onSelect }) => {
     movie?.sources?.[0]?.url ||
     movie?.seasons?.[0]?.episodes?.[0]?.url ||
     '';
+
+  const recentBadgeLabel = movie?.recentlyAdded
+    ? safeText(movie.recentlyAddedText).trim() || safeText(defaultRecentLabel).trim() || 'Recently Added'
+    : '';
 
   const computePopupRect = () => {
     if (typeof window === 'undefined' || !cardRef.current) return null;
@@ -1961,6 +1969,11 @@ const MovieCard = ({ movie, idx, ranked, onSelect }) => {
             <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/75 backdrop-blur text-[10px] font-bold text-zinc-200 font-mono">
               {num}
             </div>
+            {recentBadgeLabel && (
+              <div className="absolute top-0 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-b-md bg-[#E50914] text-white text-[10px] font-extrabold tracking-wide shadow-[0_4px_12px_rgba(229,9,20,0.65)] pointer-events-none whitespace-nowrap">
+                {recentBadgeLabel}
+              </div>
+            )}
           </div>
           <div className="px-0.5 space-y-0.5">
             <div className="flex items-center justify-between gap-2">
@@ -2027,14 +2040,24 @@ const MovieCard = ({ movie, idx, ranked, onSelect }) => {
             <div className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-black/75 backdrop-blur text-[10px] font-bold text-zinc-200 font-mono">
               {num}
             </div>
-            {movie.logo && (
-              <img
-                src={movie.logo}
-                alt={movie.title}
-                className="absolute bottom-2.5 left-3 z-10 max-h-11 max-w-[65%] object-contain drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)] pointer-events-none"
-              />
+            {recentBadgeLabel && (
+              <div className="absolute top-0 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-b-md bg-[#E50914] text-white text-[10px] font-extrabold tracking-wide shadow-[0_4px_14px_rgba(229,9,20,0.75)] pointer-events-none whitespace-nowrap">
+                {recentBadgeLabel}
+              </div>
             )}
-            {isReady && (
+            {movie.logo && (
+        <img
+          src={movie.logo}
+          alt={movie.title}
+          className="absolute bottom-2.5 left-3 z-10 max-h-11 max-w-[65%] object-contain drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)] pointer-events-none"
+        />
+      )}
+      {movie.recentlyAdded && (
+        <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 px-2.5 py-0.5 rounded bg-[#E50914] text-white text-[10px] font-black uppercase tracking-wider shadow-lg pointer-events-none whitespace-nowrap">
+          {movie.recentlyAddedLabel || 'Recently Added'}
+        </div>
+      )}
+      {isReady && (
               <button
                 type="button"
                 onClick={(e) => {
@@ -2087,7 +2110,7 @@ const MovieCard = ({ movie, idx, ranked, onSelect }) => {
   );
 };
 
-const MovieRow = ({ title, movies, onSelect, iconType, ranked = false }) => {
+const MovieRow = ({ title, movies, onSelect, iconType, ranked = false, defaultRecentLabel = 'Recently Added' }) => {
   if (!movies.length) return null;
   return (
     <section className="space-y-2 group/row relative hover:z-30">
@@ -2105,6 +2128,7 @@ const MovieRow = ({ title, movies, onSelect, iconType, ranked = false }) => {
             idx={idx}
             ranked={ranked}
             onSelect={onSelect}
+            defaultRecentLabel={defaultRecentLabel}
           />
         ))}
       </div>
@@ -2142,6 +2166,7 @@ export default function App() {
   const [imageBannerEnabled, setImageBannerEnabled] = useState(false);
   const [imageBannerUrl, setImageBannerUrl] = useState('');
   const [imageBannerLink, setImageBannerLink] = useState('');
+  const [recentBadgeDefault, setRecentBadgeDefault] = useState('Recently Added');
   const [saveSettingsMsg, setSaveSettingsMsg] = useState('');
   const [movieSaveMsg, setMovieSaveMsg] = useState('');
   const [view, setView] = useState('home');
@@ -2411,6 +2436,8 @@ export default function App() {
     releaseDate: '',
     isRentOnly: false,
     isFree: false,
+    recentlyAdded: false,
+    recentlyAddedText: '',
     rentPrice: 49,
     rentHours: 48,
     enabled: true,
@@ -2471,6 +2498,9 @@ export default function App() {
         if (typeof doc.imageBannerEnabled === 'boolean') setImageBannerEnabled(doc.imageBannerEnabled);
         if (typeof doc.imageBannerUrl === 'string') setImageBannerUrl(doc.imageBannerUrl);
         if (typeof doc.imageBannerLink === 'string') setImageBannerLink(doc.imageBannerLink);
+        if (typeof doc.recentBadgeDefault === 'string' && doc.recentBadgeDefault.trim()) {
+          setRecentBadgeDefault(doc.recentBadgeDefault.trim());
+        }
       }
       const promos = await fbListPromoCodes(token).catch(() => []);
       if (!cancelled && Array.isArray(promos)) {
@@ -2576,6 +2606,11 @@ export default function App() {
       id: editingId || `m_${Date.now()}`,
       year: Number(form.year) || 2025,
       rating: Number(form.rating) || 8.0,
+      recentlyAdded: Boolean(form.recentlyAdded),
+      recentlyAddedText:
+        safeText(form.recentlyAddedText).trim() ||
+        safeText(recentBadgeDefault).trim() ||
+        'Recently Added',
       rentPrice: Number(form.rentPrice) || 49,
       rentHours: Number(form.rentHours) || 48,
       sortOrder: nextSortOrder,
@@ -2647,6 +2682,7 @@ export default function App() {
         imageBannerEnabled: Boolean(imageBannerEnabled),
         imageBannerUrl: imageBannerUrl.trim(),
         imageBannerLink: imageBannerLink.trim(),
+        recentBadgeDefault: recentBadgeDefault.trim() || 'Recently Added',
         updatedAt: Date.now()
       },
       token
@@ -3315,7 +3351,7 @@ export default function App() {
                   <h2 className="text-lg font-bold text-white">Results ({filteredMovies.length})</h2>
                   <div className="flex flex-wrap gap-4">
                     {filteredMovies.map((m, idx) => (
-                      <MovieCard key={m.id} movie={m} idx={idx} onSelect={setSelectedMovie} />
+                      <MovieCard key={m.id} movie={m} idx={idx} onSelect={setSelectedMovie} defaultRecentLabel={recentBadgeDefault} />
                     ))}
                   </div>
                 </div>
@@ -3326,35 +3362,41 @@ export default function App() {
                     movies={[...activeMovies].sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 10)}
                     onSelect={setSelectedMovie}
                     ranked
+                    defaultRecentLabel={recentBadgeDefault}
                   />
                   <MovieRow
                     title="Watch Free"
                     movies={activeMovies.filter((m) => m.isFree)}
                     onSelect={setSelectedMovie}
+                    defaultRecentLabel={recentBadgeDefault}
                   />
                   <MovieRow
                     title="Trending now"
                     iconType="trending"
                     movies={activeMovies.filter((m) => m.trending)}
                     onSelect={setSelectedMovie}
+                    defaultRecentLabel={recentBadgeDefault}
                   />
                   <MovieRow
                     title="Upcoming releases"
                     iconType="calendar"
                     movies={activeMovies.filter((m) => m.upcoming)}
                     onSelect={setSelectedMovie}
+                    defaultRecentLabel={recentBadgeDefault}
                   />
                   <MovieRow
                     title="New releases"
                     iconType="calendar"
                     movies={[...activeMovies].sort((a, b) => (b.year || 0) - (a.year || 0))}
                     onSelect={setSelectedMovie}
+                    defaultRecentLabel={recentBadgeDefault}
                   />
                   <MovieRow
                     title="New seasons & shows"
                     iconType="tv"
                     movies={activeMovies.filter((m) => m.type === 'Web Series')}
                     onSelect={setSelectedMovie}
+                    defaultRecentLabel={recentBadgeDefault}
                   />
                   {LANGUAGES.map((lang) => (
                     <MovieRow
@@ -3362,6 +3404,7 @@ export default function App() {
                       title={`${lang} Movies`}
                       movies={activeMovies.filter((m) => m.language === lang && m.type === 'Movie')}
                       onSelect={setSelectedMovie}
+                      defaultRecentLabel={recentBadgeDefault}
                     />
                   ))}
                 </>
@@ -3680,8 +3723,20 @@ export default function App() {
                       <label className="flex items-center gap-2"><input type="checkbox" checked={form.trending} onChange={(e) => setForm({ ...form, trending: e.target.checked })} className="accent-[#E50914]" /> Trending</label>
                       <label className="flex items-center gap-2"><input type="checkbox" checked={form.upcoming} onChange={(e) => setForm({ ...form, upcoming: e.target.checked })} className="accent-amber-400" /> Upcoming</label>
                       <label className="flex items-center gap-2 text-emerald-400 font-semibold"><input type="checkbox" checked={Boolean(form.isFree)} onChange={(e) => setForm({ ...form, isFree: e.target.checked })} className="accent-emerald-400" /> Free Movie</label>
+                      <label className="flex items-center gap-2 text-[#ff6b72] font-semibold"><input type="checkbox" checked={Boolean(form.recentlyAdded)} onChange={(e) => setForm({ ...form, recentlyAdded: e.target.checked })} className="accent-[#E50914]" /> Recently Added Badge</label>
                       <label className="flex items-center gap-2"><input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} className="accent-[#E50914]" /> Enabled</label>
                     </div>
+                    {form.recentlyAdded && (
+                      <div className="max-w-sm">
+                        <input
+                          type="text"
+                          placeholder={`Custom badge text (default: ${recentBadgeDefault})`}
+                          value={form.recentlyAddedText || ''}
+                          onChange={(e) => setForm({ ...form, recentlyAddedText: e.target.value })}
+                          className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-[#E50914]/50 text-xs text-white outline-none focus:border-[#E50914]"
+                        />
+                      </div>
+                    )}
                     <div className="flex flex-wrap items-center gap-3">
                       <button type="submit" className="px-5 py-2.5 rounded-lg bg-[#E50914] hover:bg-red-700 text-white font-bold text-sm transition">{editingId ? 'Update Movie' : 'Add Movie'}</button>
                       {editingId && <button type="button" onClick={() => { setForm(emptyForm); setEditingId(null); }} className="px-4 py-2.5 rounded-lg bg-zinc-800 text-white text-sm">Cancel</button>}
@@ -4083,6 +4138,32 @@ export default function App() {
                         className="px-3.5 py-1.5 rounded-lg bg-[#E50914] hover:bg-red-700 text-white text-xs font-bold transition"
                       >
                         Save Image Banner to Firebase
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Netflix-style Recently Added Default Badge */}
+                  <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-white">Recently Added Poster Badge (Real-time)</h3>
+                      <p className="text-xs text-zinc-400">
+                        Default Netflix-style red ribbon text shown on movies with Recently Added enabled.
+                      </p>
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value={recentBadgeDefault}
+                        onChange={(e) => setRecentBadgeDefault(e.target.value)}
+                        placeholder="Recently Added"
+                        className="flex-1 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white outline-none focus:border-[#E50914]"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSaveAdminSettings}
+                        className="px-3.5 py-2 rounded-lg bg-[#E50914] hover:bg-red-700 text-white text-xs font-bold transition shrink-0"
+                      >
+                        Save Badge to Firebase
                       </button>
                     </div>
                   </div>
