@@ -827,7 +827,7 @@ const AuthModal = ({ initialMode = 'login', onClose, onAuthSuccess }) => {
 };
 
 // ==================== SUBSCRIPTION MODAL (₹99/MONTH) ====================
-const SubscriptionModal = ({ isOpen, onClose, currentUser, subStatus, subDaysLeft, onSubmitUtr }) => {
+const SubscriptionModal = ({ isOpen, onClose, currentUser, subStatus, subDaysLeft, subExpiry, onSubmitUtr }) => {
   const [utr, setUtr] = useState('');
   const [msg, setMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -2024,6 +2024,11 @@ export default function App() {
         if (JSON.stringify(prev) === JSON.stringify(remoteList)) return prev;
         return remoteList;
       });
+      setSelectedMovie((curr) => {
+        if (!curr) return null;
+        const fresh = remoteList.find((m) => m.id === curr.id);
+        return fresh ? fresh : curr;
+      });
     };
 
     const syncAdminSettings = async () => {
@@ -2040,7 +2045,7 @@ export default function App() {
 
     syncCatalog();
     syncAdminSettings();
-    const interval = setInterval(syncCatalog, 10000);
+    const interval = setInterval(syncCatalog, 4000);
     return () => {
       cancelled = true;
       clearInterval(interval);
