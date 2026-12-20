@@ -866,14 +866,23 @@ const AuthModal = ({ initialMode = 'login', onClose, onAuthSuccess }) => {
                   <option value="Other">Other</option>
                   <option value="Prefer not to say">Prefer not to say</option>
                 </select>
-                <input
-                  type="date"
-                  value={dob}
-                  onChange={(e) => setDob(e.target.value)}
-                  aria-label="Date of Birth"
-                  title="Date of Birth"
-                  className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-[#E50914] text-sm text-white outline-none"
-                />
+                <div className="relative w-full">
+                  <input
+                    type="date"
+                    value={dob}
+                    onChange={(e) => setDob(e.target.value)}
+                    aria-label="Date of Birth"
+                    title="Date of Birth"
+                    className={`w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-[#E50914] text-sm outline-none ${
+                      dob ? 'text-white' : 'text-transparent focus:text-white'
+                    }`}
+                  />
+                  {!dob && (
+                    <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm text-zinc-400">
+                      Date of birth
+                    </span>
+                  )}
+                </div>
               </div>
             </>
           )}
