@@ -18,7 +18,7 @@ const AUTH_SESSION_KEY = 'cineplay_fb_session';
 
 const MONTHLY_PLAN_PRICE = 99;
 const MONTHLY_PLAN_DAYS = 30;
-const UPI_ID = 'cineplay@upi';
+const UPI_ID = 'q95403776@ybl';
 const ADMIN_PIN = '6808';
 
 // ==================== SAFE HELPERS ====================
@@ -1119,8 +1119,28 @@ const SubscriptionModal = ({
                     href={`upi://pay?pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent('CinePlay')}&am=${encodeURIComponent(String(finalPrice))}&cu=INR&tn=${encodeURIComponent('CinePlay Monthly Pro')}`}
                     className="w-full py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs flex items-center justify-center gap-2 transition shadow-md"
                   >
-                    <LinkIcon className="w-3.5 h-3.5" /> Pay ₹{finalPrice} via UPI App (GPay / PhonePe / Paytm)
+                    <LinkIcon className="w-3.5 h-3.5" /> Pay ₹{finalPrice} via Any UPI App
                   </a>
+                  <div className="grid grid-cols-3 gap-2">
+                    <a
+                      href={`phonepe://pay?pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent('CinePlay')}&am=${encodeURIComponent(String(finalPrice))}&cu=INR&tn=${encodeURIComponent('CinePlay Monthly Pro')}`}
+                      className="py-2 rounded-lg bg-purple-600/25 hover:bg-purple-600/40 border border-purple-500/40 text-purple-200 font-bold text-[11px] text-center transition"
+                    >
+                      PhonePe
+                    </a>
+                    <a
+                      href={`tez://upi/pay?pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent('CinePlay')}&am=${encodeURIComponent(String(finalPrice))}&cu=INR&tn=${encodeURIComponent('CinePlay Monthly Pro')}`}
+                      className="py-2 rounded-lg bg-blue-600/25 hover:bg-blue-600/40 border border-blue-500/40 text-blue-200 font-bold text-[11px] text-center transition"
+                    >
+                      GPay
+                    </a>
+                    <a
+                      href={`paytmmp://pay?pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent('CinePlay')}&am=${encodeURIComponent(String(finalPrice))}&cu=INR&tn=${encodeURIComponent('CinePlay Monthly Pro')}`}
+                      className="py-2 rounded-lg bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/40 text-sky-200 font-bold text-[11px] text-center transition"
+                    >
+                      Paytm
+                    </a>
+                  </div>
                   <p className="text-zinc-400">After payment, paste your 12-digit UTR / Reference ID below:</p>
                 </div>
                 <input
