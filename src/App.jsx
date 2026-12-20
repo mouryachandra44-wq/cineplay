@@ -16,6 +16,23 @@ const firebaseConfig =
 const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
 const AUTH_SESSION_KEY = 'cineplay_fb_session';
 
+const MONTHLY_PLAN_PRICE = 99;
+const MONTHLY_PLAN_DAYS = 30;
+const UPI_ID = 'cineplay@upi';
+const ADMIN_PIN = '6808';
+
+// ==================== SAFE HELPERS ====================
+const safeText = (v) => {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return String(v);
+  return '';
+};
+
+const safeChild = (v) => {
+  const txt = safeText(v);
+  return txt || null;
+};
+
 const getSavedSession = () => {
   try {
     return JSON.parse(localStorage.getItem(AUTH_SESSION_KEY) || 'null');
@@ -31,6 +48,26 @@ const saveSession = (session) => {
   } catch {}
 };
 
+const getSubRemainingDays = (expiryMs) => {
+  const exp = Number(expiryMs || 0);
+  if (!exp || Date.now() >= exp) return 0;
+  return Math.ceil((exp - Date.now()) / (1000 * 60 * 60 * 24));
+};
+
+const formatDate = (ms) => {
+  if (!ms) return '—';
+  try {
+    return new Date(Number(ms)).toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    });
+  } catch {
+    return '—';
+  }
+};
+
+// ==================== FIREBASE REST HELPERS ====================
 const fbAuthRequest = async (endpoint, payload) => {
   const res = await fetch(
     `https://identitytoolkit.googleapis.com/v1/${endpoint}?key=${encodeURIComponent(firebaseConfig.apiKey)}`,
@@ -65,6 +102,26 @@ const fbSetFirestoreDoc = async (docPath, fieldsObj, idToken) => {
     },
     body: JSON.stringify({ fields })
   }).catch(() => {});
+};
+
+const fbGetFirestoreDoc = async (docPath, idToken) => {
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId
+  )}/databases/(default)/documents/${docPath}`;
+  const res = await fetch(url, {
+    headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  const fields = data.fields || {};
+  const out = {};
+  for (const [k, v] of Object.entries(fields)) {
+    if ('stringValue' in v) out[k] = v.stringValue;
+    else if ('integerValue' in v) out[k] = Number(v.integerValue);
+    else if ('doubleValue' in v) out[k] = Number(v.doubleValue);
+    else if ('booleanValue' in v) out[k] = Boolean(v.booleanValue);
+  }
+  return out;
 };
 
 const fbListRentals = async (uid, idToken) => {
@@ -112,24 +169,30 @@ const fbListAllRentalRequests = async (idToken) => {
   });
 };
 
-const fbGetFirestoreDoc = async (docPath, idToken) => {
+const fbListAllSubRequests = async (idToken) => {
   const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
     firebaseConfig.projectId
-  )}/databases/(default)/documents/${docPath}`;
+  )}/databases/(default)/documents/artifacts/${encodeURIComponent(appId)}/subscription_requests`;
   const res = await fetch(url, {
     headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
   });
-  if (!res.ok) return null;
+  if (!res.ok) return [];
   const data = await res.json();
-  const fields = data.fields || {};
-  const out = {};
-  for (const [k, v] of Object.entries(fields)) {
-    if ('stringValue' in v) out[k] = v.stringValue;
-    else if ('integerValue' in v) out[k] = Number(v.integerValue);
-    else if ('doubleValue' in v) out[k] = Number(v.doubleValue);
-    else if ('booleanValue' in v) out[k] = Boolean(v.booleanValue);
-  }
-  return out;
+  return (data.documents || []).map((d) => {
+    const docId = d.name.split('/').pop();
+    const f = d.fields || {};
+    return {
+      docId,
+      uid: String(f.uid?.stringValue || ''),
+      userName: String(f.userName?.stringValue || ''),
+      userEmail: String(f.userEmail?.stringValue || ''),
+      amount: Number(f.amount?.integerValue ?? f.amount?.doubleValue ?? MONTHLY_PLAN_PRICE),
+      utrRef: String(f.utrRef?.stringValue || ''),
+      status: String(f.status?.stringValue || 'pending'),
+      expiry: Number(f.expiry?.integerValue ?? f.expiry?.doubleValue ?? 0),
+      updatedAt: Number(f.updatedAt?.integerValue ?? f.updatedAt?.doubleValue ?? 0)
+    };
+  });
 };
 
 const getProgressDocPath = (uid, progressKey) =>
@@ -207,6 +270,7 @@ const fbListMoviesCatalog = async (idToken) => {
       trending: Boolean(f.trending?.booleanValue ?? parsed?.trending ?? false),
       upcoming: Boolean(f.upcoming?.booleanValue ?? parsed?.upcoming ?? false),
       isRentOnly: Boolean(f.isRentOnly?.booleanValue ?? parsed?.isRentOnly ?? false),
+      isFree: Boolean(f.isFree?.booleanValue ?? parsed?.isFree ?? false),
       rentPrice: Number(f.rentPrice?.integerValue ?? f.rentPrice?.doubleValue ?? parsed?.rentPrice ?? 49),
       rentHours: Number(f.rentHours?.integerValue ?? f.rentHours?.doubleValue ?? parsed?.rentHours ?? 48),
       enabled: f.enabled?.booleanValue ?? parsed?.enabled ?? true,
@@ -234,6 +298,7 @@ const fbSaveMovieCatalogDoc = async (movie, idToken) => {
       trending: Boolean(payload.trending),
       upcoming: Boolean(payload.upcoming),
       isRentOnly: Boolean(payload.isRentOnly),
+      isFree: Boolean(payload.isFree),
       rentPrice: Number(payload.rentPrice) || 49,
       rentHours: Number(payload.rentHours) || 48,
       enabled: payload.enabled !== false,
@@ -254,17 +319,7 @@ const fbDeleteMovieCatalogDoc = async (movieId, idToken) => {
   }).catch(() => {});
 };
 
-const safeText = (v) => {
-  if (v === null || v === undefined) return '';
-  if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return String(v);
-  return '';
-};
-
-const safeChild = (v) => {
-  const txt = safeText(v);
-  return txt || null;
-};
-
+// ==================== INLINE SVG ICONS ====================
 const Play = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
     <polygon points="6 3 20 12 6 21 6 3" />
@@ -472,6 +527,81 @@ const getRentalRemainingHours = (movieId) => {
   }
 };
 
+const SAMPLE_MOVIES = [
+  {
+    id: 'm_1797597565746',
+    title: 'ENE Repeat',
+    type: 'Movie',
+    description:
+      'The gang from Ee Nagaraniki Emaindi is back with Part 2, bringing the same chaos, friendships, and unfiltered love for life, but this time with plenty of unfinished business. As old bonds are tested and new adventures unfold, another unforgettable ride filled with fun, madness, and heartfelt moments begins.',
+    poster:
+      'https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/E8vDc_W8CLv7-yMQu8KMEC7Rrr8/AAAABVLClWjGL_54TjF-pngc4fCk0wULXNuly9P-7vd-lVkgVt0llyYoNp2twiwG3OUWrepYe0REkIBDxPPfx43NTAJocg5yvVqSis-a.webp?r=7ee',
+    backdrop:
+      'https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/E8vDc_W8CLv7-yMQu8KMEC7Rrr8/AAAABVLClWjGL_54TjF-pngc4fCk0wULXNuly9P-7vd-lVkgVt0llyYoNp2twiwG3OUWrepYe0REkIBDxPPfx43NTAJocg5yvVqSis-a.webp?r=7ee',
+    trailerUrl: '',
+    year: 2026,
+    language: 'Telugu',
+    genre: 'Comedy',
+    rating: 8,
+    cast: '',
+    featured: true,
+    trending: false,
+    upcoming: false,
+    releaseDate: '',
+    isRentOnly: false,
+    isFree: false,
+    rentPrice: 49,
+    rentHours: 48,
+    enabled: true,
+    sources: [
+      {
+        label: 'Mirror',
+        quality: '1080p',
+        url: 'https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/ENE%20Repeat.mp4'
+      }
+    ],
+    subtitles: [],
+    seasons: [],
+    logo:
+      'https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/PDoBjt9dqX4c-jt8BV7fTSHOMzA/AAAABeMLfELNuvo3w8CGr0Q3okgo9hRELxjel1oreEEEiAB-ruo-cMgeLPr_qST_aN_nO4IhkNPo5sA-Us9XgWjwtsQ_9_lcfDpwU5WD231vptg.webp?r=49b'
+  },
+  {
+    id: 'm_1797595286336',
+    title: 'Orijinal',
+    type: 'Movie',
+    description:
+      'Orijinal is a time-travel story that blends humour, fantasy, thriller, and emotion. At its heart is the unusual bond between two versions of the same person from different timelines, whose unexpected encounter leads to a unique journey of friendship, identity, and fate.',
+    poster: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10',
+    backdrop: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10',
+    trailerUrl: '',
+    year: 2026,
+    language: 'Telugu',
+    genre: 'Drama',
+    rating: 8,
+    cast: '',
+    featured: false,
+    trending: false,
+    upcoming: false,
+    releaseDate: '',
+    isRentOnly: false,
+    isFree: true,
+    rentPrice: 49,
+    rentHours: 48,
+    enabled: true,
+    sources: [
+      {
+        label: 'Direct HD',
+        quality: '1080p',
+        url: 'https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/Orijinal.mp4'
+      }
+    ],
+    subtitles: [],
+    seasons: [],
+    logo: 'https://mena-img-cdn-lb.aws.playco.com/simplysouth/ORIJINALY2026MML/ORIJINALY2026MML-title-logo-en.png'
+  }
+];
+
+// ==================== AUTH MODAL ====================
 const AuthModal = ({ initialMode = 'login', onClose, onAuthSuccess }) => {
   const [mode, setMode] = useState(initialMode);
   const [name, setName] = useState('');
@@ -718,78 +848,111 @@ const AuthModal = ({ initialMode = 'login', onClose, onAuthSuccess }) => {
   );
 };
 
-const SAMPLE_MOVIES = [
-  {
-    id: 'm_1797597565746',
-    title: 'ENE Repeat',
-    type: 'Movie',
-    description:
-      'The gang from Ee Nagaraniki Emaindi is back with Part 2, bringing the same chaos, friendships, and unfiltered love for life, but this time with plenty of unfinished business. As old bonds are tested and new adventures unfold, another unforgettable ride filled with fun, madness, and heartfelt moments begins.',
-    poster:
-      'https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/E8vDc_W8CLv7-yMQu8KMEC7Rrr8/AAAABVLClWjGL_54TjF-pngc4fCk0wULXNuly9P-7vd-lVkgVt0llyYoNp2twiwG3OUWrepYe0REkIBDxPPfx43NTAJocg5yvVqSis-a.webp?r=7ee',
-    backdrop:
-      'https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/E8vDc_W8CLv7-yMQu8KMEC7Rrr8/AAAABVLClWjGL_54TjF-pngc4fCk0wULXNuly9P-7vd-lVkgVt0llyYoNp2twiwG3OUWrepYe0REkIBDxPPfx43NTAJocg5yvVqSis-a.webp?r=7ee',
-    trailerUrl: '',
-    year: 2026,
-    language: 'Telugu',
-    genre: 'Comedy',
-    rating: 8,
-    cast: '',
-    featured: true,
-    trending: false,
-    upcoming: false,
-    releaseDate: '',
-    isRentOnly: false,
-    rentPrice: 49,
-    rentHours: 48,
-    enabled: true,
-    sources: [
-      {
-        label: 'Mirror',
-        quality: '1080p',
-        url: 'https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/ENE%20Repeat.mp4'
-      }
-    ],
-    subtitles: [],
-    seasons: [],
-    logo:
-      'https://occ-0-4619-2186.1.nflxso.net/dnm/api/v6/PDoBjt9dqX4c-jt8BV7fTSHOMzA/AAAABeMLfELNuvo3w8CGr0Q3okgo9hRELxjel1oreEEEiAB-ruo-cMgeLPr_qST_aN_nO4IhkNPo5sA-Us9XgWjwtsQ_9_lcfDpwU5WD231vptg.webp?r=49b'
-  },
-  {
-    id: 'm_1797595286336',
-    title: 'Orijinal',
-    type: 'Movie',
-    description:
-      'Orijinal is a time-travel story that blends humour, fantasy, thriller, and emotion. At its heart is the unusual bond between two versions of the same person from different timelines, whose unexpected encounter leads to a unique journey of friendship, identity, and fate.',
-    poster: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10',
-    backdrop: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRLjr4v5nc7WMsfRN6yT_izSuykgwyKPYKuGeBCaVz1TA&s=10',
-    trailerUrl: '',
-    year: 2026,
-    language: 'Telugu',
-    genre: 'Drama',
-    rating: 8,
-    cast: '',
-    featured: false,
-    trending: false,
-    upcoming: false,
-    releaseDate: '',
-    isRentOnly: false,
-    rentPrice: 49,
-    rentHours: 48,
-    enabled: true,
-    sources: [
-      {
-        label: 'Direct HD',
-        quality: '1080p',
-        url: 'https://pub-2d8e4ad60f3441a3af62250e07284151.r2.dev/Orijinal.mp4'
-      }
-    ],
-    subtitles: [],
-    seasons: [],
-    logo: 'https://mena-img-cdn-lb.aws.playco.com/simplysouth/ORIJINALY2026MML/ORIJINALY2026MML-title-logo-en.png'
-  }
-];
+// ==================== SUBSCRIPTION MODAL (₹99/MONTH) ====================
+const SubscriptionModal = ({ isOpen, onClose, currentUser, subStatus, subDaysLeft, onSubmitUtr }) => {
+  const [utr, setUtr] = useState('');
+  const [msg, setMsg] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
+  if (!isOpen) return null;
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const cleanUtr = utr.trim();
+    if (cleanUtr.length < 6) {
+      setMsg('Please enter a valid 12-digit UTR / Reference ID.');
+      return;
+    }
+    if (!currentUser?.id) {
+      setMsg('Please sign in first to subscribe.');
+      return;
+    }
+    setSubmitting(true);
+    setMsg('');
+    try {
+      await onSubmitUtr(cleanUtr);
+      setUtr('');
+      setMsg('UTR submitted! Your plan activates once Admin approves it.');
+    } catch {
+      setMsg('Could not submit UTR. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div onClick={onClose} className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+      <div onClick={(e) => e.stopPropagation()} className="relative w-full max-w-md bg-[#181818] border border-zinc-800 rounded-2xl p-6 shadow-2xl space-y-5">
+        <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-[#E50914] text-white transition">
+          <X className="w-4 h-4" />
+        </button>
+
+        <div className="space-y-1">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#E50914]/20 text-[#E50914] text-[11px] font-bold uppercase tracking-wider">
+            Single Best Plan
+          </span>
+          <h2 className="text-2xl font-black text-white">CinePlay Monthly Pro</h2>
+          <p className="text-xs text-zinc-400">Stream every non-rental movie in HD for 30 days.</p>
+        </div>
+
+        <div className="rounded-2xl border border-[#E50914]/50 bg-[#E50914]/10 p-4 flex items-center justify-between">
+          <div>
+            <p className="text-3xl font-black text-white">₹{MONTHLY_PLAN_PRICE}<span className="text-sm font-medium text-zinc-400"> / month</span></p>
+            <p className="text-[11px] text-emerald-400 font-semibold mt-0.5">30 Days Full Access</p>
+          </div>
+          <div className="text-right text-xs text-zinc-300 space-y-1">
+            <p className="flex items-center gap-1 justify-end"><Check className="w-3.5 h-3.5 text-emerald-400" /> All Pro Movies</p>
+            <p className="flex items-center gap-1 justify-end"><Check className="w-3.5 h-3.5 text-emerald-400" /> HD Streaming</p>
+          </div>
+        </div>
+
+        {subStatus === 'approved' && subDaysLeft > 0 ? (
+          <div className="rounded-xl bg-emerald-500/15 border border-emerald-500/30 p-4 text-center space-y-1">
+            <p className="text-sm font-bold text-emerald-400">Your Subscription is Active!</p>
+            <p className="text-xs text-zinc-200 font-semibold">{subDaysLeft} days remaining</p>
+            <p className="text-[11px] text-zinc-400">Valid until {formatDate(subExpiry)}</p>
+          </div>
+        ) : subStatus === 'pending' ? (
+          <div className="rounded-xl bg-amber-500/15 border border-amber-400/30 p-4 text-center space-y-1">
+            <p className="text-sm font-bold text-amber-300">Pending Verification</p>
+            <p className="text-xs text-zinc-300">Admin is verifying your UTR payment. It unlocks automatically after approval.</p>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-3">
+            <div className="rounded-xl bg-zinc-900 border border-zinc-800 p-3.5 space-y-2 text-xs">
+              <p className="text-zinc-300">Pay <strong className="text-white">₹{MONTHLY_PLAN_PRICE}</strong> to UPI ID:</p>
+              <div className="flex items-center justify-between bg-black/60 px-3 py-2 rounded-lg border border-zinc-800">
+                <span className="font-mono font-bold text-amber-400">{UPI_ID}</span>
+                <button type="button" onClick={() => navigator.clipboard?.writeText(UPI_ID)} className="text-zinc-400 hover:text-white flex items-center gap-1">
+                  <Copy className="w-3.5 h-3.5" /> Copy
+                </button>
+              </div>
+              <p className="text-zinc-400">Then paste your 12-digit UTR / Reference ID below:</p>
+            </div>
+            <input
+              type="text"
+              required
+              value={utr}
+              onChange={(e) => setUtr(e.target.value)}
+              placeholder="Enter 12-digit UTR / Ref ID"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-sm text-white outline-none focus:border-[#E50914]"
+            />
+            {msg && <p className="text-xs text-emerald-400 font-medium">{msg}</p>}
+            <button
+              type="submit"
+              disabled={submitting || !currentUser}
+              className="w-full py-2.5 rounded-xl bg-[#E50914] hover:bg-red-700 disabled:opacity-60 text-white font-bold text-sm transition"
+            >
+              {submitting ? 'Submitting...' : !currentUser ? 'Sign In First to Subscribe' : 'Submit Payment UTR'}
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ==================== VIDEO PLAYER MODAL ====================
 const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl, currentUser }) => {
   const videoRef = useRef(null);
   const containerRef = useRef(null);
@@ -1139,7 +1302,18 @@ const VideoPlayerModal = ({ movie, initialEpisode, onClose, proxyUrl, currentUse
   );
 };
 
-const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPlay, currentUser }) => {
+// ==================== MOVIE DETAILS MODAL ====================
+const MovieDetailsModal = ({
+  movie,
+  allMovies = [],
+  onSelectMovie,
+  onClose,
+  onPlay,
+  currentUser,
+  isSubscribed = false,
+  subStatus = 'none',
+  onOpenSubscribe
+}) => {
   const previewRef = useRef(null);
   const startOffsetRef = useRef(0);
   const [isPreviewReady, setIsPreviewReady] = useState(false);
@@ -1151,9 +1325,10 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
   const [upiRef, setUpiRef] = useState('');
   const [rentStatusMsg, setRentStatusMsg] = useState('');
   const [rentSubmitting, setRentSubmitting] = useState(false);
-  const upiId = 'cineplay@upi';
 
   const isRentLocked = Boolean(movie.isRentOnly) && rentalHoursLeft <= 0;
+  const isFreeMovie = Boolean(movie.isFree) && !movie.isRentOnly;
+  const isSubLocked = !movie.isRentOnly && !isFreeMovie && !isSubscribed;
 
   const firstEp = movie?.seasons?.[0]?.episodes?.[0]
     ? { ...movie.seasons[0].episodes[0], season: movie.seasons[0].number }
@@ -1241,7 +1416,7 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
           amount: Number(movie.rentPrice) || 49,
           rentHours: hours,
           method: 'MANUAL_UPI',
-          upiId,
+          upiId: UPI_ID,
           utrRef: cleanRef,
           status: 'pending',
           expiry: 0,
@@ -1259,7 +1434,7 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
           amount: Number(movie.rentPrice) || 49,
           rentHours: hours,
           method: 'MANUAL_UPI',
-          upiId,
+          upiId: UPI_ID,
           utrRef: cleanRef,
           status: 'pending',
           expiry: 0,
@@ -1342,6 +1517,16 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
                     {movie.releaseDate ? `Releasing ${movie.releaseDate}` : 'Coming Soon'}
                   </span>
                 )}
+                {isFreeMovie && (
+                  <span className="px-2 py-0.5 rounded bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-bold">
+                    FREE
+                  </span>
+                )}
+                {!isFreeMovie && !movie.isRentOnly && (
+                  <span className="px-2 py-0.5 rounded bg-[#E50914]/25 border border-[#E50914]/40 text-red-300 font-bold">
+                    PRO
+                  </span>
+                )}
                 <span className="text-emerald-400 font-bold">{Math.round((movie.rating || 8) * 10)}% Match</span>
                 <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200">{movie.year}</span>
                 <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200">{movie.language}</span>
@@ -1372,12 +1557,19 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
                     Rent for ₹{movie.rentPrice || 49} ({movie.rentHours || 48}h)
                   </button>
                 )
+              ) : isSubLocked ? (
+                <button
+                  onClick={() => onOpenSubscribe && onOpenSubscribe()}
+                  className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded bg-gradient-to-r from-[#E50914] to-amber-500 hover:opacity-95 text-white font-bold transition shadow-lg shrink-0"
+                >
+                  {subStatus === 'pending' ? 'Subscription Pending' : `Subscribe ₹${MONTHLY_PLAN_PRICE}/mo`}
+                </button>
               ) : (
                 <button
                   onClick={() => onPlay(movie, firstEp)}
                   className="inline-flex items-center justify-center gap-2 px-7 py-2.5 rounded bg-white hover:bg-white/85 text-black font-bold transition shadow-lg shrink-0"
                 >
-                  <Play className="w-5 h-5 fill-current" /> {hasResume ? 'Resume' : 'Play'}
+                  <Play className="w-5 h-5 fill-current" /> {hasResume ? 'Resume' : isFreeMovie ? 'Watch Free' : 'Play'}
                 </button>
               )
             )}
@@ -1411,7 +1603,7 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
                     Manual UPI Rent — &ldquo;{movie.title}&rdquo; (₹{movie.rentPrice || 49})
                   </p>
                   <p className="text-xs text-zinc-300">
-                    Pay ₹{movie.rentPrice || 49} to UPI ID <span className="font-mono text-white font-semibold">{upiId}</span>, then enter UTR / Reference ID. Access unlocks only after admin verification.
+                    Pay ₹{movie.rentPrice || 49} to UPI ID <span className="font-mono text-white font-semibold">{UPI_ID}</span>, then enter UTR / Reference ID. Access unlocks only after admin verification.
                   </p>
                 </div>
               </div>
@@ -1491,6 +1683,7 @@ const MovieDetailsModal = ({ movie, allMovies = [], onSelectMovie, onClose, onPl
   );
 };
 
+// ==================== MOVIE CARD & ROW ====================
 const MovieCard = ({ movie, idx, ranked, onSelect }) => {
   const [showPreview, setShowPreview] = useState(false);
   const [isReady, setIsReady] = useState(false);
@@ -1655,7 +1848,7 @@ const MovieCard = ({ movie, idx, ranked, onSelect }) => {
               <p className="text-white text-xs sm:text-sm font-semibold truncate group-hover:text-[#E50914] transition">
                 {movie.title}
               </p>
-              {movie.isRentOnly && (
+              {movie.isRentOnly ? (
                 <span
                   className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
                     rentalHours > 0
@@ -1664,6 +1857,14 @@ const MovieCard = ({ movie, idx, ranked, onSelect }) => {
                   }`}
                 >
                   {rentalHours > 0 ? `${rentalHours}h` : `₹${movie.rentPrice || 49}`}
+                </span>
+              ) : movie.isFree ? (
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 bg-emerald-500/20 text-emerald-300">
+                  FREE
+                </span>
+              ) : (
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 bg-[#E50914]/20 text-[#ff6b72]">
+                  PRO
                 </span>
               )}
             </div>
@@ -1746,7 +1947,7 @@ const MovieCard = ({ movie, idx, ranked, onSelect }) => {
           <div className="p-3.5 space-y-2 overflow-y-auto">
             <div className="flex items-center justify-between gap-2">
               <p className="text-white text-sm font-bold truncate">{movie.title}</p>
-              {movie.isRentOnly && (
+              {movie.isRentOnly ? (
                 <span
                   className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
                     rentalHours > 0
@@ -1755,6 +1956,14 @@ const MovieCard = ({ movie, idx, ranked, onSelect }) => {
                   }`}
                 >
                   {rentalHours > 0 ? `${rentalHours}h left` : `Rent ₹${movie.rentPrice || 49}`}
+                </span>
+              ) : movie.isFree ? (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded shrink-0 bg-emerald-500/20 text-emerald-300">
+                  FREE
+                </span>
+              ) : (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded shrink-0 bg-[#E50914]/20 text-[#ff6b72]">
+                  PRO
                 </span>
               )}
             </div>
@@ -1804,6 +2013,7 @@ const MovieRow = ({ title, movies, onSelect, iconType, ranked = false }) => {
   );
 };
 
+// ==================== MAIN APP ====================
 export default function App() {
   const [movies, setMovies] = useState(() => {
     try {
@@ -1827,8 +2037,10 @@ export default function App() {
       return '';
     }
   });
+  const [saveSettingsMsg, setSaveSettingsMsg] = useState('');
   const [view, setView] = useState('home');
   const [adminUnlocked, setAdminUnlocked] = useState(false);
+  const [adminTab, setAdminTab] = useState('movies');
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
   const [copiedMsg, setCopiedMsg] = useState('');
@@ -1856,7 +2068,17 @@ export default function App() {
   const [testPinError, setTestPinError] = useState('');
   const [rentalRequests, setRentalRequests] = useState([]);
   const [loadingRequests, setLoadingRequests] = useState(false);
+  const [subRequests, setSubRequests] = useState([]);
+  const [loadingSubRequests, setLoadingSubRequests] = useState(false);
+  const [showSubModal, setShowSubModal] = useState(false);
+  const [subStatus, setSubStatus] = useState('none');
+  const [subExpiry, setSubExpiry] = useState(0);
+  const subDaysLeft = getSubRemainingDays(subExpiry);
+  const isSubscribed = subStatus === 'approved' && subDaysLeft > 0;
   const canBrowseHome = Boolean(currentUser) || testUnlocked;
+
+  const pendingSubCount = subRequests.filter((r) => r.status === 'pending').length;
+  const pendingRentalCount = rentalRequests.filter((r) => r.status === 'pending').length;
 
   useEffect(() => {
     if (!fbUser?.id) return;
@@ -1897,6 +2119,14 @@ export default function App() {
 
     const syncProfile = async () => {
       try {
+        const subDoc = await fbGetFirestoreDoc(
+          `artifacts/${appId}/users/${uid}/subscription/info`,
+          token
+        );
+        if (!cancelled && subDoc) {
+          setSubStatus(safeText(subDoc.status) || 'none');
+          setSubExpiry(Number(subDoc.expiry || 0));
+        }
         const remote = await fbGetFirestoreDoc(
           `artifacts/${appId}/users/${uid}/profile/info`,
           token
@@ -1938,6 +2168,8 @@ export default function App() {
     saveSession(null);
     setFbUser(null);
     setCurrentUser(null);
+    setSubStatus('none');
+    setSubExpiry(0);
     setShowProfileMenu(false);
     if (view === 'profile') setView('home');
   };
@@ -1975,6 +2207,7 @@ export default function App() {
     upcoming: false,
     releaseDate: '',
     isRentOnly: false,
+    isFree: false,
     rentPrice: 49,
     rentHours: 48,
     enabled: true,
@@ -2005,7 +2238,20 @@ export default function App() {
       });
     };
 
+    const syncAdminSettings = async () => {
+      const session = getSavedSession();
+      const token = safeText(session?.idToken);
+      const doc = await fbGetFirestoreDoc(`artifacts/${appId}/public/data/settings/admin`, token).catch(() => null);
+      if (!cancelled && doc && typeof doc.proxyUrl === 'string') {
+        setProxyUrl(doc.proxyUrl);
+        try {
+          localStorage.setItem('cineplay_proxy', doc.proxyUrl);
+        } catch {}
+      }
+    };
+
     syncCatalog();
+    syncAdminSettings();
     const interval = setInterval(syncCatalog, 10000);
     return () => {
       cancelled = true;
@@ -2122,57 +2368,96 @@ export default function App() {
     SAMPLE_MOVIES.forEach((m) => fbSaveMovieCatalogDoc(m, token));
   };
 
-  const loadRentalRequests = async () => {
+  const handleSaveAdminSettings = async () => {
     const session = getSavedSession();
     const token = safeText(session?.idToken);
-    setLoadingRequests(true);
     try {
-      const list = await fbListAllRentalRequests(token);
+      localStorage.setItem('cineplay_proxy', proxyUrl.trim());
+    } catch {}
+    await fbSetFirestoreDoc(
+      `artifacts/${appId}/public/data/settings/admin`,
+      { proxyUrl: proxyUrl.trim(), updatedAt: Date.now() },
+      token
+    );
+    setSaveSettingsMsg('Saved to Firebase!');
+    setTimeout(() => setSaveSettingsMsg(''), 3000);
+  };
+
+  const handleSubmitSubUtr = async (utrRef) => {
+    const session = getSavedSession();
+    const uid = safeText(currentUser?.id || session?.id);
+    const token = safeText(session?.idToken);
+    if (!uid) throw new Error('NOT_SIGNED_IN');
+    const docId = `sub_${uid}`;
+    const payload = {
+      uid,
+      userName: safeText(currentUser?.name || session?.name || 'User'),
+      userEmail: safeText(currentUser?.email || session?.email),
+      amount: MONTHLY_PLAN_PRICE,
+      utrRef,
+      status: 'pending',
+      expiry: 0,
+      updatedAt: Date.now()
+    };
+    await fbSetFirestoreDoc(`artifacts/${appId}/subscription_requests/${encodeURIComponent(docId)}`, payload, token);
+    await fbSetFirestoreDoc(
+      `artifacts/${appId}/users/${uid}/subscription/info`,
+      { status: 'pending', utrRef, expiry: 0, updatedAt: Date.now() },
+      token
+    );
+    setSubStatus('pending');
+    setSubExpiry(0);
+    setSubRequests((prev) => [{ docId, ...payload }, ...prev.filter((r) => r.docId !== docId)]);
+  };
+
+  const loadSubRequests = async () => {
+    const session = getSavedSession();
+    const token = safeText(session?.idToken);
+    setLoadingSubRequests(true);
+    try {
+      const list = await fbListAllSubRequests(token);
       list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-      setRentalRequests(list);
+      setSubRequests(list);
     } finally {
-      setLoadingRequests(false);
+      setLoadingSubRequests(false);
     }
   };
 
-  useEffect(() => {
-    if (view === 'admin' && adminUnlocked) {
-      loadRentalRequests();
-    }
-  }, [view, adminUnlocked]);
-
-  const handleReviewRental = async (req, decision) => {
+  const handleReviewSub = async (req, decision) => {
     const session = getSavedSession();
     const token = safeText(session?.idToken);
-    const hours = Number(req.rentHours) || 48;
-    const expiry = decision === 'approved' ? Date.now() + hours * 60 * 60 * 1000 : 0;
-
+    const expiry = decision === 'approved' ? Date.now() + MONTHLY_PLAN_DAYS * 24 * 60 * 60 * 1000 : 0;
+    const updatedFields = {
+      uid: req.uid,
+      userName: safeText(req.userName || 'User'),
+      userEmail: safeText(req.userEmail || ''),
+      amount: Number(req.amount || MONTHLY_PLAN_PRICE),
+      utrRef: safeText(req.utrRef || ''),
+      status: decision,
+      expiry,
+      reviewedAt: Date.now()
+    };
     await fbSetFirestoreDoc(
-      `artifacts/${appId}/rental_requests/${encodeURIComponent(req.docId)}`,
-      {
-        status: decision,
-        expiry,
-        reviewedAt: Date.now()
-      },
+      `artifacts/${appId}/subscription_requests/${encodeURIComponent(req.docId)}`,
+      updatedFields,
       token
     );
-
-    if (req.uid && req.movieId) {
+    if (req.uid) {
       await fbSetFirestoreDoc(
-        `artifacts/${appId}/users/${req.uid}/rentals/${encodeURIComponent(req.movieId)}`,
-        {
-          status: decision,
-          expiry,
-          reviewedAt: Date.now()
-        },
+        `artifacts/${appId}/users/${req.uid}/subscription/info`,
+        updatedFields,
         token
       );
     }
-
-    setRentalRequests((prev) =>
-      prev.map((item) => (item.docId === req.docId ? { ...item, status: decision, expiry } : item))
+    if (currentUser?.id === req.uid) {
+      setSubStatus(decision);
+      setSubExpiry(expiry);
+    }
+    setSubRequests((prev) =>
+      prev.map((item) => (item.docId === req.docId ? { ...item, ...updatedFields } : item))
     );
   };
+
   return (
     <div className="min-h-screen bg-[#0a0a0c] text-zinc-100 font-sans">
       <header className="sticky top-0 z-30 bg-[#0a0a0c]/80 backdrop-blur-xl border-b border-white/5">
@@ -2288,6 +2573,17 @@ export default function App() {
               />
             </div>
 
+            <button
+              onClick={() => setShowSubModal(true)}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold transition ${
+                isSubscribed
+                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                  : 'bg-gradient-to-r from-[#E50914] to-amber-500 text-white'
+              }`}
+            >
+              {isSubscribed ? `Pro · ${subDaysLeft}d` : `₹${MONTHLY_PLAN_PRICE}/mo`}
+            </button>
+
             {currentUser ? (
               <div className="relative">
                 <button
@@ -2370,6 +2666,7 @@ export default function App() {
         </div>
       </header>
 
+      {/* ==================== HOME VIEW ==================== */}
       {view === 'home' && (
         canBrowseHome ? (
           <main className="pb-20">
@@ -2438,17 +2735,28 @@ export default function App() {
                   </p>
                   <div className="flex flex-wrap gap-3 pt-2">
                     <button
-                      onClick={() =>
-                        setPlayingData({
-                          movie: featuredMovie,
-                          episode: featuredMovie.seasons?.[0]?.episodes?.[0]
-                            ? { ...featuredMovie.seasons[0].episodes[0], season: featuredMovie.seasons[0].number }
-                            : null
-                        })
-                      }
+                      onClick={() => {
+                        const ep = featuredMovie.seasons?.[0]?.episodes?.[0]
+                          ? { ...featuredMovie.seasons[0].episodes[0], season: featuredMovie.seasons[0].number }
+                          : null;
+                        if (featuredMovie.isRentOnly) {
+                          setSelectedMovie(featuredMovie);
+                        } else if (featuredMovie.isFree || isSubscribed) {
+                          setPlayingData({ movie: featuredMovie, episode: ep });
+                        } else {
+                          setShowSubModal(true);
+                        }
+                      }}
                       className="px-7 py-2.5 sm:py-3 rounded-full bg-white hover:bg-zinc-200 text-black font-bold text-sm sm:text-base flex items-center gap-2 transition shadow-lg"
                     >
-                      <Play className="w-5 h-5 fill-current" /> Play
+                      <Play className="w-5 h-5 fill-current" />
+                      {featuredMovie.isRentOnly
+                        ? `Rent ₹${featuredMovie.rentPrice || 49}`
+                        : featuredMovie.isFree
+                        ? 'Watch Free'
+                        : isSubscribed
+                        ? 'Play'
+                        : `Subscribe ₹${MONTHLY_PLAN_PRICE}/mo`}
                     </button>
                     <button
                       onClick={() => setSelectedMovie(featuredMovie)}
@@ -2533,6 +2841,11 @@ export default function App() {
                     ranked
                   />
                   <MovieRow
+                    title="Watch Free"
+                    movies={activeMovies.filter((m) => m.isFree && !m.isRentOnly)}
+                    onSelect={setSelectedMovie}
+                  />
+                  <MovieRow
                     title="Trending now"
                     iconType="trending"
                     movies={activeMovies.filter((m) => m.trending)}
@@ -2594,6 +2907,7 @@ export default function App() {
         )
       )}
 
+      {/* ==================== PROFILE VIEW ==================== */}
       {view === 'profile' && (
         <main className="max-w-4xl mx-auto px-4 sm:px-8 py-10 space-y-6">
           {!currentUser ? (
@@ -2637,6 +2951,25 @@ export default function App() {
                     <LogOut className="w-3.5 h-3.5" /> Sign Out
                   </button>
                 </div>
+              </div>
+
+              <div className="bg-[#181818] border border-white/10 rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-base font-bold text-white">Monthly Subscription (₹{MONTHLY_PLAN_PRICE}/mo)</h2>
+                  <p className="text-xs text-zinc-400 mt-1">
+                    {isSubscribed
+                      ? `Active — ${subDaysLeft} days remaining (expires ${formatDate(subExpiry)})`
+                      : subStatus === 'pending'
+                      ? 'Pending Admin verification of your UTR payment'
+                      : 'Not subscribed — unlock all Pro movies for 30 days'}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setShowSubModal(true)}
+                  className="px-4 py-2 rounded-full bg-[#E50914] hover:bg-red-700 text-white text-xs font-bold transition"
+                >
+                  {isSubscribed ? 'View Plan' : 'Subscribe Now'}
+                </button>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -2688,13 +3021,14 @@ export default function App() {
         </main>
       )}
 
+      {/* ==================== ADMIN VIEW ==================== */}
       {view === 'admin' && (
         <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
           {!adminUnlocked ? (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (pinInput === '6808') { setAdminUnlocked(true); setPinError(''); }
+                if (pinInput === ADMIN_PIN) { setAdminUnlocked(true); setPinError(''); }
                 else setPinError('Invalid PIN.');
               }}
               className="max-w-sm mx-auto mt-16 bg-zinc-950 border border-zinc-800 rounded-2xl p-6 text-center space-y-4"
@@ -2712,11 +3046,11 @@ export default function App() {
               <button type="submit" className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold">Unlock Admin</button>
             </form>
           ) : (
-            <div className="space-y-8">
+            <div className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h1 className="text-2xl font-bold text-white">Admin Dashboard</h1>
-                  <p className="text-xs text-zinc-400">Add direct MP4, HLS (.m3u8), MPEG-DASH (.mpd) or direct download URLs.</p>
+                  <p className="text-xs text-zinc-400">Synced with Firebase Firestore across all devices.</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button onClick={handleCopyCatalog} className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-400 text-xs font-semibold flex items-center gap-1.5">
@@ -2731,189 +3065,355 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-2">
-                <label className="text-xs font-semibold text-[#E50914] flex items-center gap-1.5">
-                  <LinkIcon className="w-3.5 h-3.5" /> Optional Cloudflare Worker Streaming Proxy URL
-                </label>
-                <input
-                  type="url"
-                  value={proxyUrl}
-                  onChange={(e) => setProxyUrl(e.target.value)}
-                  placeholder="https://your-worker.your-subdomain.workers.dev"
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white outline-none focus:border-[#E50914]"
-                />
-              </div>
-
-              <form onSubmit={handleSaveMovie} className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 sm:p-6 space-y-4">
-                <h2 className="text-lg font-bold text-white">{editingId ? 'Edit Movie' : 'Add New Movie / Series'}</h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  <input required placeholder="Movie Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
-                  <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white">
-                    <option value="Movie">Movie</option>
-                    <option value="Web Series">Web Series</option>
-                  </select>
-                  <select value={form.language} onChange={(e) => setForm({ ...form, language: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white">
-                    {LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
-                  </select>
-                  <select value={form.genre} onChange={(e) => setForm({ ...form, genre: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white">
-                    {GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
-                  </select>
-                  <input type="number" placeholder="Year" value={form.year} onChange={(e) => setForm({ ...form, year: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
-                  <input type="number" step="0.1" placeholder="IMDb Rating" value={form.rating} onChange={(e) => setForm({ ...form, rating: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
-                  <input placeholder="Poster URL" value={form.poster} onChange={(e) => setForm({ ...form, poster: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white sm:col-span-2" />
-                  <input placeholder="Backdrop URL" value={form.backdrop} onChange={(e) => setForm({ ...form, backdrop: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
-                  <input placeholder="Movie Logo URL (Optional PNG)" value={form.logo || ''} onChange={(e) => setForm({ ...form, logo: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white sm:col-span-2" />
-                  <input type="date" value={form.releaseDate || ''} onChange={(e) => setForm({ ...form, releaseDate: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
-                  {form.isRentOnly && (
-                    <div className="grid grid-cols-2 gap-2 sm:col-span-2">
-                      <input
-                        type="number"
-                        min="1"
-                        placeholder="Rent Price (₹)"
-                        value={form.rentPrice ?? 49}
-                        onChange={(e) => setForm({ ...form, rentPrice: Number(e.target.value) || 0 })}
-                        className="px-3 py-2 rounded-lg bg-zinc-900 border border-amber-500/40 text-sm text-amber-300"
-                      />
-                      <input
-                        type="number"
-                        min="1"
-                        placeholder="Validity (Hours)"
-                        value={form.rentHours ?? 48}
-                        onChange={(e) => setForm({ ...form, rentHours: Number(e.target.value) || 48 })}
-                        className="px-3 py-2 rounded-lg bg-zinc-900 border border-amber-500/40 text-sm text-amber-300"
-                      />
-                    </div>
-                  )}
-                </div>
-                <textarea placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold text-zinc-300">Video Sources</label>
-                    <button type="button" onClick={() => setForm({ ...form, sources: [...form.sources, { label: 'Mirror', quality: '720p', url: '' }] })} className="text-xs text-[#E50914] hover:underline flex items-center gap-1 font-semibold">
-                      <Plus className="w-3.5 h-3.5" /> Add Source
-                    </button>
-                  </div>
-                  {form.sources.map((src, i) => (
-                    <div key={i} className="flex flex-col sm:flex-row gap-2">
-                      <select value={src.quality} onChange={(e) => { const s = [...form.sources]; s[i].quality = e.target.value; setForm({ ...form, sources: s }); }} className="px-2 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white">
-                        {QUALITIES.map((q) => <option key={q} value={q}>{q}</option>)}
-                      </select>
-                      <input placeholder="https://example.com/movie.mp4" value={src.url} onChange={(e) => { const s = [...form.sources]; s[i].url = e.target.value; setForm({ ...form, sources: s }); }} className="flex-1 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white" />
-                    </div>
-                  ))}
-                </div>
-                <div className="flex flex-wrap items-center gap-4 text-xs">
-                  <label className="flex items-center gap-2"><input type="checkbox" checked={form.featured} onChange={(e) => setForm({ ...form, featured: e.target.checked })} className="accent-[#E50914]" /> Featured</label>
-                  <label className="flex items-center gap-2"><input type="checkbox" checked={form.trending} onChange={(e) => setForm({ ...form, trending: e.target.checked })} className="accent-[#E50914]" /> Trending</label>
-                  <label className="flex items-center gap-2"><input type="checkbox" checked={form.upcoming} onChange={(e) => setForm({ ...form, upcoming: e.target.checked })} className="accent-amber-400" /> Upcoming</label>
-                  <label className="flex items-center gap-2 text-amber-300 font-semibold"><input type="checkbox" checked={Boolean(form.isRentOnly)} onChange={(e) => setForm({ ...form, isRentOnly: e.target.checked })} className="accent-amber-400" /> Rent Only</label>
-                  <label className="flex items-center gap-2"><input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} className="accent-[#E50914]" /> Enabled</label>
-                </div>
-                <div className="flex gap-3">
-                  <button type="submit" className="px-5 py-2.5 rounded-lg bg-[#E50914] hover:bg-red-700 text-white font-bold text-sm transition">{editingId ? 'Update Movie' : 'Add Movie'}</button>
-                  {editingId && <button type="button" onClick={() => { setForm(emptyForm); setEditingId(null); }} className="px-4 py-2.5 rounded-lg bg-zinc-800 text-white text-sm">Cancel</button>}
-                </div>
-              </form>
-
-              <div className="bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden divide-y divide-zinc-900">
-                <div className="p-4 flex items-center justify-between gap-4">
-                  <div>
-                    <h2 className="text-base font-bold text-white">Manual UPI Rental Requests</h2>
-                    <p className="text-xs text-zinc-400">Verify UTR in your UPI app before approving access.</p>
-                  </div>
+              {/* 4 SECTION TABS */}
+              <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-zinc-950 border border-zinc-800">
+                {[
+                  { id: 'movies', label: 'Movies', count: movies.length },
+                  { id: 'subscriptions', label: 'Subscriptions', count: pendingSubCount, alert: pendingSubCount > 0 },
+                  { id: 'rentals', label: 'Rentals', count: pendingRentalCount, alert: pendingRentalCount > 0 },
+                  { id: 'settings', label: 'Settings', count: 0 }
+                ].map((tab) => (
                   <button
+                    key={tab.id}
                     type="button"
-                    onClick={loadRentalRequests}
-                    className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-xs text-zinc-200 flex items-center gap-1.5"
+                    onClick={() => setAdminTab(tab.id)}
+                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition ${
+                      adminTab === tab.id
+                        ? 'bg-[#E50914] text-white shadow'
+                        : 'text-zinc-400 hover:text-white hover:bg-white/5'
+                    }`}
                   >
-                    <RefreshCw className={`w-3.5 h-3.5 ${loadingRequests ? 'animate-spin' : ''}`} /> Refresh
+                    <span>{tab.label}</span>
+                    {tab.count > 0 && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none ${
+                          tab.alert
+                            ? 'bg-amber-400 text-black'
+                            : adminTab === tab.id
+                            ? 'bg-white/20 text-white'
+                            : 'bg-zinc-800 text-zinc-300'
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    )}
                   </button>
-                </div>
-                {rentalRequests.length === 0 ? (
-                  <div className="p-4 text-xs text-zinc-400">No rental requests found.</div>
-                ) : (
-                  rentalRequests.map((req) => (
-                    <div key={req.docId} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="space-y-0.5 min-w-0">
-                        <p className="text-sm font-semibold text-white truncate">
-                          {req.title} · ₹{req.amount} ({req.rentHours}h)
-                        </p>
-                        <p className="text-xs text-zinc-400 break-all">
-                          UTR: <span className="font-mono text-amber-300">{req.utrRef || '—'}</span> · User: {req.userEmail || req.uid}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span
-                          className={`px-2 py-1 rounded text-[11px] font-bold uppercase ${
-                            req.status === 'approved'
-                              ? 'bg-emerald-500/20 text-emerald-300'
-                              : req.status === 'rejected'
-                              ? 'bg-red-500/20 text-red-300'
-                              : 'bg-amber-500/20 text-amber-300'
-                          }`}
-                        >
-                          {req.status}
-                        </span>
-                        {req.status !== 'approved' && (
-                          <button
-                            type="button"
-                            onClick={() => handleReviewRental(req, 'approved')}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold"
-                          >
-                            Approve
-                          </button>
-                        )}
-                        {req.status !== 'rejected' && (
-                          <button
-                            type="button"
-                            onClick={() => handleReviewRental(req, 'rejected')}
-                            className="px-3 py-1.5 rounded-lg bg-red-900/70 hover:bg-red-800 text-red-200 text-xs font-bold"
-                          >
-                            Reject
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-
-              <div className="bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden divide-y divide-zinc-900">
-                {movies.map((m) => (
-                  <div key={m.id} className="p-4 flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <img src={m.backdrop || m.poster} alt={m.title} className="w-16 h-10 rounded object-cover bg-zinc-800 shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-white truncate">{m.title}</p>
-                        <p className="text-xs text-zinc-400">
-                          {m.year} • {m.language} • {m.genre} • {m.rating} ★
-                          {m.isRentOnly ? ` • Rent ₹${m.rentPrice || 49} (${m.rentHours || 48}h)` : ''}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button onClick={() => { setForm({ ...emptyForm, ...m }); setEditingId(m.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200"><Edit2 className="w-4 h-4" /></button>
-                      <button onClick={() => handleDeleteMovie(m.id)} className="p-2 rounded-lg bg-zinc-800 hover:bg-red-900 text-red-400"><Trash2 className="w-4 h-4" /></button>
-                    </div>
-                  </div>
                 ))}
               </div>
+
+              {/* TAB 1: MOVIES */}
+              {adminTab === 'movies' && (
+                <div className="space-y-6">
+                  <form onSubmit={handleSaveMovie} className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 sm:p-6 space-y-4">
+                    <h2 className="text-lg font-bold text-white">{editingId ? 'Edit Movie' : 'Add New Movie / Series'}</h2>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                      <input required placeholder="Movie Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
+                      <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white">
+                        <option value="Movie">Movie</option>
+                        <option value="Web Series">Web Series</option>
+                      </select>
+                      <select value={form.language} onChange={(e) => setForm({ ...form, language: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white">
+                        {LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
+                      </select>
+                      <select value={form.genre} onChange={(e) => setForm({ ...form, genre: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white">
+                        {GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
+                      </select>
+                      <input type="number" placeholder="Year" value={form.year} onChange={(e) => setForm({ ...form, year: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
+                      <input type="number" step="0.1" placeholder="IMDb Rating" value={form.rating} onChange={(e) => setForm({ ...form, rating: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
+                      <input placeholder="Poster URL" value={form.poster} onChange={(e) => setForm({ ...form, poster: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white sm:col-span-2" />
+                      <input placeholder="Backdrop URL" value={form.backdrop} onChange={(e) => setForm({ ...form, backdrop: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
+                      <input placeholder="Movie Logo URL (Optional PNG)" value={form.logo || ''} onChange={(e) => setForm({ ...form, logo: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white sm:col-span-2" />
+                      <input type="date" value={form.releaseDate || ''} onChange={(e) => setForm({ ...form, releaseDate: e.target.value })} className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
+                      {form.isRentOnly && (
+                        <div className="grid grid-cols-2 gap-2 sm:col-span-2">
+                          <input
+                            type="number"
+                            min="1"
+                            placeholder="Rent Price (₹)"
+                            value={form.rentPrice ?? 49}
+                            onChange={(e) => setForm({ ...form, rentPrice: Number(e.target.value) || 0 })}
+                            className="px-3 py-2 rounded-lg bg-zinc-900 border border-amber-500/40 text-sm text-amber-300"
+                          />
+                          <input
+                            type="number"
+                            min="1"
+                            placeholder="Validity (Hours)"
+                            value={form.rentHours ?? 48}
+                            onChange={(e) => setForm({ ...form, rentHours: Number(e.target.value) || 48 })}
+                            className="px-3 py-2 rounded-lg bg-zinc-900 border border-amber-500/40 text-sm text-amber-300"
+                          />
+                        </div>
+                      )}
+                    </div>
+                    <textarea placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white" />
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-semibold text-zinc-300">Video Sources</label>
+                        <button type="button" onClick={() => setForm({ ...form, sources: [...form.sources, { label: 'Mirror', quality: '720p', url: '' }] })} className="text-xs text-[#E50914] hover:underline flex items-center gap-1 font-semibold">
+                          <Plus className="w-3.5 h-3.5" /> Add Source
+                        </button>
+                      </div>
+                      {form.sources.map((src, i) => (
+                        <div key={i} className="flex flex-col sm:flex-row gap-2">
+                          <select value={src.quality} onChange={(e) => { const s = [...form.sources]; s[i].quality = e.target.value; setForm({ ...form, sources: s }); }} className="px-2 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white">
+                            {QUALITIES.map((q) => <option key={q} value={q}>{q}</option>)}
+                          </select>
+                          <input placeholder="https://example.com/movie.mp4" value={src.url} onChange={(e) => { const s = [...form.sources]; s[i].url = e.target.value; setForm({ ...form, sources: s }); }} className="flex-1 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white" />
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-4 text-xs">
+                      <label className="flex items-center gap-2"><input type="checkbox" checked={form.featured} onChange={(e) => setForm({ ...form, featured: e.target.checked })} className="accent-[#E50914]" /> Featured</label>
+                      <label className="flex items-center gap-2"><input type="checkbox" checked={form.trending} onChange={(e) => setForm({ ...form, trending: e.target.checked })} className="accent-[#E50914]" /> Trending</label>
+                      <label className="flex items-center gap-2"><input type="checkbox" checked={form.upcoming} onChange={(e) => setForm({ ...form, upcoming: e.target.checked })} className="accent-amber-400" /> Upcoming</label>
+                      <label className="flex items-center gap-2 text-amber-300 font-semibold"><input type="checkbox" checked={Boolean(form.isRentOnly)} onChange={(e) => setForm({ ...form, isRentOnly: e.target.checked, isFree: e.target.checked ? false : form.isFree })} className="accent-amber-400" /> Rent Only</label>
+                      <label className="flex items-center gap-2 text-emerald-400 font-semibold"><input type="checkbox" checked={Boolean(form.isFree)} onChange={(e) => setForm({ ...form, isFree: e.target.checked, isRentOnly: e.target.checked ? false : form.isRentOnly })} className="accent-emerald-400" /> Free Movie</label>
+                      <label className="flex items-center gap-2"><input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} className="accent-[#E50914]" /> Enabled</label>
+                    </div>
+                    <div className="flex gap-3">
+                      <button type="submit" className="px-5 py-2.5 rounded-lg bg-[#E50914] hover:bg-red-700 text-white font-bold text-sm transition">{editingId ? 'Update Movie' : 'Add Movie'}</button>
+                      {editingId && <button type="button" onClick={() => { setForm(emptyForm); setEditingId(null); }} className="px-4 py-2.5 rounded-lg bg-zinc-800 text-white text-sm">Cancel</button>}
+                    </div>
+                  </form>
+
+                  <div className="bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden divide-y divide-zinc-900">
+                    {movies.map((m) => (
+                      <div key={m.id} className="p-4 flex items-center justify-between gap-4">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <img src={m.backdrop || m.poster} alt={m.title} className="w-16 h-10 rounded object-cover bg-zinc-800 shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-white truncate">{m.title}</p>
+                            <p className="text-xs text-zinc-400">
+                              {m.year} • {m.language} • {m.genre} • {m.rating} ★
+                              {m.isRentOnly ? ` • Rent ₹${m.rentPrice || 49} (${m.rentHours || 48}h)` : m.isFree ? ' • FREE' : ' • PRO'}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button onClick={() => { setForm({ ...emptyForm, ...m }); setEditingId(m.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200"><Edit2 className="w-4 h-4" /></button>
+                          <button onClick={() => handleDeleteMovie(m.id)} className="p-2 rounded-lg bg-zinc-800 hover:bg-red-900 text-red-400"><Trash2 className="w-4 h-4" /></button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 2: SUBSCRIPTIONS */}
+              {adminTab === 'subscriptions' && (
+                <div className="space-y-6">
+                  {/* Pending / Rejected Subscription Requests */}
+                  <div className="bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden divide-y divide-zinc-900">
+                    <div className="p-4 flex items-center justify-between gap-4">
+                      <div>
+                        <h2 className="text-base font-bold text-white">Pending / Rejected Requests (₹{MONTHLY_PLAN_PRICE}/mo)</h2>
+                        <p className="text-xs text-zinc-400">Verify UTR in your UPI app before approving 30-day access.</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={loadSubRequests}
+                        className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-xs text-zinc-200 flex items-center gap-1.5"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${loadingSubRequests ? 'animate-spin' : ''}`} /> Refresh
+                      </button>
+                    </div>
+                    {subRequests.filter((r) => r.status !== 'approved').length === 0 ? (
+                      <div className="p-4 text-xs text-zinc-400">No pending or rejected subscription requests.</div>
+                    ) : (
+                      subRequests
+                        .filter((r) => r.status !== 'approved')
+                        .map((req) => (
+                          <div key={req.docId} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="space-y-0.5 min-w-0">
+                              <p className="text-sm font-semibold text-white truncate">
+                                {req.userName || 'User'} <span className="text-xs text-zinc-400 font-normal">({req.userEmail || req.uid})</span>
+                              </p>
+                              <p className="text-xs text-zinc-400 break-all">
+                                ₹{req.amount} ({MONTHLY_PLAN_DAYS}d) • UTR: <span className="font-mono text-amber-300">{req.utrRef || '—'}</span>
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className={`px-2 py-1 rounded text-[11px] font-bold uppercase ${req.status === 'rejected' ? 'bg-red-500/20 text-red-300' : 'bg-amber-500/20 text-amber-300'}`}>
+                                {req.status}
+                              </span>
+                              <button type="button" onClick={() => handleReviewSub(req, 'approved')} className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold">
+                                Approve (30d)
+                              </button>
+                              {req.status !== 'rejected' && (
+                                <button type="button" onClick={() => handleReviewSub(req, 'rejected')} className="px-3 py-1.5 rounded-lg bg-red-900/70 hover:bg-red-800 text-red-200 text-xs font-bold">
+                                  Reject
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))
+                    )}
+                  </div>
+
+                  {/* Active Subscribers */}
+                  <div className="bg-zinc-950 border border-emerald-500/30 rounded-2xl overflow-hidden divide-y divide-zinc-900">
+                    <div className="p-4 flex items-center justify-between gap-4">
+                      <div>
+                        <h2 className="text-base font-bold text-emerald-400">
+                          Active Subscribers ({subRequests.filter((r) => r.status === 'approved').length})
+                        </h2>
+                        <p className="text-xs text-zinc-400">Users with active ₹{MONTHLY_PLAN_PRICE}/mo plans and remaining validity.</p>
+                      </div>
+                    </div>
+                    {subRequests.filter((r) => r.status === 'approved').length === 0 ? (
+                      <div className="p-4 text-xs text-zinc-400">No active subscribers yet.</div>
+                    ) : (
+                      subRequests
+                        .filter((r) => r.status === 'approved')
+                        .map((req) => {
+                          const daysLeft = getSubRemainingDays(req.expiry);
+                          return (
+                            <div key={req.docId} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <div className="space-y-0.5 min-w-0">
+                                <p className="text-sm font-semibold text-white truncate">
+                                  {req.userName || 'User'} <span className="text-xs text-zinc-400 font-normal">({req.userEmail || req.uid})</span>
+                                </p>
+                                <p className="text-xs text-zinc-400 break-all">
+                                  ₹{req.amount} • UTR: <span className="font-mono text-zinc-300">{req.utrRef || '—'}</span> •{' '}
+                                  <span className="text-emerald-400 font-semibold">{daysLeft}d left</span> (Expires {formatDate(req.expiry)})
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="px-2 py-1 rounded text-[11px] font-bold uppercase bg-emerald-500/20 text-emerald-300">
+                                  Active
+                                </span>
+                                <button type="button" onClick={() => handleReviewSub(req, 'rejected')} className="px-3 py-1.5 rounded-lg bg-red-900/70 hover:bg-red-800 text-red-200 text-xs font-bold">
+                                  Revoke
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 3: RENTALS */}
+              {adminTab === 'rentals' && (
+                <div className="bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden divide-y divide-zinc-900">
+                  <div className="p-4 flex items-center justify-between gap-4">
+                    <div>
+                      <h2 className="text-base font-bold text-white">Manual UPI Rental Requests</h2>
+                      <p className="text-xs text-zinc-400">Verify UTR in your UPI app before approving access.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={loadRentalRequests}
+                      className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-xs text-zinc-200 flex items-center gap-1.5"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${loadingRequests ? 'animate-spin' : ''}`} /> Refresh
+                    </button>
+                  </div>
+                  {rentalRequests.length === 0 ? (
+                    <div className="p-4 text-xs text-zinc-400">No rental requests found.</div>
+                  ) : (
+                    rentalRequests.map((req) => (
+                      <div key={req.docId} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="space-y-0.5 min-w-0">
+                          <p className="text-sm font-semibold text-white truncate">
+                            {req.title} · ₹{req.amount} ({req.rentHours}h)
+                          </p>
+                          <p className="text-xs text-zinc-400 break-all">
+                            UTR: <span className="font-mono text-amber-300">{req.utrRef || '—'}</span> · User: {req.userEmail || req.uid}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span
+                            className={`px-2 py-1 rounded text-[11px] font-bold uppercase ${
+                              req.status === 'approved'
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : req.status === 'rejected'
+                                ? 'bg-red-500/20 text-red-300'
+                                : 'bg-amber-500/20 text-amber-300'
+                            }`}
+                          >
+                            {req.status}
+                          </span>
+                          {req.status !== 'approved' && (
+                            <button
+                              type="button"
+                              onClick={() => handleReviewRental(req, 'approved')}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold"
+                            >
+                              Approve
+                            </button>
+                          )}
+                          {req.status !== 'rejected' && (
+                            <button
+                              type="button"
+                              onClick={() => handleReviewRental(req, 'rejected')}
+                              className="px-3 py-1.5 rounded-lg bg-red-900/70 hover:bg-red-800 text-red-200 text-xs font-bold"
+                            >
+                              Reject
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {/* TAB 4: SETTINGS */}
+              {adminTab === 'settings' && (
+                <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-[#E50914] flex items-center gap-1.5">
+                      <LinkIcon className="w-3.5 h-3.5" /> Optional Cloudflare Worker Streaming Proxy URL
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleSaveAdminSettings}
+                      className="px-3 py-1 rounded-lg bg-[#E50914]/20 hover:bg-[#E50914]/30 text-[#E50914] text-xs font-semibold transition"
+                    >
+                      Save to Firebase
+                    </button>
+                  </div>
+                  <input
+                    type="url"
+                    value={proxyUrl}
+                    onChange={(e) => setProxyUrl(e.target.value)}
+                    placeholder="https://your-worker.your-subdomain.workers.dev"
+                    className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white outline-none focus:border-[#E50914]"
+                  />
+                  {saveSettingsMsg && <p className="text-xs text-emerald-400 font-medium">{saveSettingsMsg}</p>}
+                </div>
+              )}
             </div>
           )}
         </main>
       )}
 
+      {/* ==================== MODALS ==================== */}
       {selectedMovie && (
         <MovieDetailsModal
           key={selectedMovie.id}
           movie={selectedMovie}
           allMovies={activeMovies}
           currentUser={currentUser}
+          isSubscribed={isSubscribed}
+          subStatus={subStatus}
+          onOpenSubscribe={() => { setSelectedMovie(null); setShowSubModal(true); }}
           onSelectMovie={setSelectedMovie}
           onClose={() => setSelectedMovie(null)}
           onPlay={(movie, ep) => { setSelectedMovie(null); setPlayingData({ movie, episode: ep }); }}
         />
       )}
+      <SubscriptionModal
+        isOpen={showSubModal}
+        onClose={() => setShowSubModal(false)}
+        currentUser={currentUser}
+        subStatus={subStatus}
+        subDaysLeft={subDaysLeft}
+        subExpiry={subExpiry}
+        onSubmitUtr={handleSubmitSubUtr}
+      />
       {playingData && (
         <VideoPlayerModal
           movie={playingData.movie}
@@ -2943,7 +3443,7 @@ export default function App() {
             onClick={(e) => e.stopPropagation()}
             onSubmit={(e) => {
               e.preventDefault();
-              if (testPinInput === '6808') {
+              if (testPinInput === ADMIN_PIN) {
                 setTestUnlocked(true);
                 setShowTestPinModal(false);
                 setTestPinError('');
