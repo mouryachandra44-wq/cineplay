@@ -2211,6 +2211,13 @@ export default function App() {
     }
   };
 
+  useEffect(() => {
+    if (!adminUnlocked) return;
+    loadSubRequests();
+    const interval = setInterval(loadSubRequests, 5000);
+    return () => clearInterval(interval);
+  }, [adminUnlocked]);
+
   const handleReviewSub = async (req, decision) => {
     const session = getSavedSession();
     const token = safeText(session?.idToken);
