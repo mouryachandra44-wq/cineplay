@@ -343,6 +343,56 @@ const fbDeleteMovieCatalogDoc = async (movieId, idToken) => {
   }).catch(() => {});
 };
 
+const fbListPromoCodes = async (idToken) => {
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId
+  )}/databases/(default)/documents/artifacts/${encodeURIComponent(appId)}/public/data/promo_codes`;
+  let res = await fetch(url, {
+    headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
+  });
+  if (!res.ok && idToken) {
+    res = await fetch(url);
+  }
+  if (!res.ok) return [];
+  const data = await res.json();
+  return (data.documents || []).map((d) => {
+    const f = d.fields || {};
+    const code = safeText(f.code?.stringValue || d.name.split('/').pop()).toUpperCase();
+    return {
+      code,
+      discount: Number(f.discount?.integerValue ?? f.discount?.doubleValue ?? 0),
+      active: f.active?.booleanValue ?? true,
+      updatedAt: Number(f.updatedAt?.integerValue ?? f.updatedAt?.doubleValue ?? 0)
+    };
+  });
+};
+
+const fbSavePromoCode = async (promo, idToken) => {
+  const cleanCode = safeText(promo.code).trim().toUpperCase().replace(/\s+/g, '');
+  if (!cleanCode) return false;
+  return fbSetFirestoreDoc(
+    `artifacts/${appId}/public/data/promo_codes/${encodeURIComponent(cleanCode)}`,
+    {
+      code: cleanCode,
+      discount: Math.max(0, Number(promo.discount) || 0),
+      active: promo.active !== false,
+      updatedAt: Date.now()
+    },
+    idToken
+  );
+};
+
+const fbDeletePromoCode = async (code, idToken) => {
+  const cleanCode = safeText(code).trim().toUpperCase();
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId
+  )}/databases/(default)/documents/artifacts/${encodeURIComponent(appId)}/public/data/promo_codes/${encodeURIComponent(cleanCode)}`;
+  await fetch(url, {
+    method: 'DELETE',
+    headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
+  }).catch(() => {});
+};
+
 // ==================== INLINE SVG ICONS ====================
 const Play = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -851,29 +901,87 @@ const AuthModal = ({ initialMode = 'login', onClose, onAuthSuccess }) => {
 };
 
 // ==================== SUBSCRIPTION MODAL (₹99/MONTH) ====================
-const SubscriptionModal = ({ isOpen, onClose, currentUser, subStatus, subDaysLeft, subExpiry, onSubmitUtr }) => {
+const SubscriptionModal = ({
+  isOpen,
+  onClose,
+  currentUser,
+  subStatus,
+  subDaysLeft,
+  subExpiry,
+  promoCodes = [],
+  onSubmitUtr,
+  onActivateFreePromo
+}) => {
   const [utr, setUtr] = useState('');
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedPromo, setAppliedPromo] = useState(null);
+  const [promoMsg, setPromoMsg] = useState('');
   const [msg, setMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   if (!isOpen) return null;
 
+  const discountAmount = appliedPromo ? Math.min(MONTHLY_PLAN_PRICE, Number(appliedPromo.discount) || 0) : 0;
+  const finalPrice = Math.max(0, MONTHLY_PLAN_PRICE - discountAmount);
+  const isFullFreePromo = finalPrice === 0 && Boolean(appliedPromo);
+
+  const handleApplyPromo = () => {
+    const clean = promoInput.trim().toUpperCase();
+    setPromoMsg('');
+    if (!clean) {
+      setAppliedPromo(null);
+      return;
+    }
+    const found = promoCodes.find((p) => p.code.toUpperCase() === clean && p.active !== false);
+    if (!found) {
+      setAppliedPromo(null);
+      setPromoMsg('Invalid or expired promo code.');
+      return;
+    }
+    setAppliedPromo(found);
+    const disc = Math.min(MONTHLY_PLAN_PRICE, Number(found.discount) || 0);
+    setPromoMsg(
+      disc >= MONTHLY_PLAN_PRICE
+        ? `Promo applied! 100% FREE (₹${MONTHLY_PLAN_PRICE} off).`
+        : `Promo applied! You save ₹${disc}. Pay ₹${MONTHLY_PLAN_PRICE - disc}.`
+    );
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!currentUser?.id) {
+      setMsg('Please sign in first to subscribe.');
+      return;
+    }
+    if (isFullFreePromo) {
+      setSubmitting(true);
+      setMsg('');
+      try {
+        await onActivateFreePromo(appliedPromo.code);
+        setPromoInput('');
+        setAppliedPromo(null);
+        setPromoMsg('');
+        setMsg('Plan activated FREE for 30 days!');
+      } catch {
+        setMsg('Could not activate free promo. Please try again.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
     const cleanUtr = utr.trim();
     if (cleanUtr.length < 6) {
       setMsg('Please enter a valid 12-digit UTR / Reference ID.');
       return;
     }
-    if (!currentUser?.id) {
-      setMsg('Please sign in first to subscribe.');
-      return;
-    }
     setSubmitting(true);
     setMsg('');
     try {
-      await onSubmitUtr(cleanUtr);
+      await onSubmitUtr(cleanUtr, finalPrice, appliedPromo?.code || '');
       setUtr('');
+      setPromoInput('');
+      setAppliedPromo(null);
+      setPromoMsg('');
       setMsg('UTR submitted! Your plan activates once Admin approves it.');
     } catch {
       setMsg('Could not submit UTR. Please try again.');
@@ -899,8 +1007,22 @@ const SubscriptionModal = ({ isOpen, onClose, currentUser, subStatus, subDaysLef
 
         <div className="rounded-2xl border border-[#E50914]/50 bg-[#E50914]/10 p-4 flex items-center justify-between">
           <div>
-            <p className="text-3xl font-black text-white">₹{MONTHLY_PLAN_PRICE}<span className="text-sm font-medium text-zinc-400"> / month</span></p>
-            <p className="text-[11px] text-emerald-400 font-semibold mt-0.5">30 Days Full Access</p>
+            <p className="text-3xl font-black text-white">
+              {appliedPromo && (
+                <span className="text-lg line-through text-zinc-400 mr-2 font-semibold">
+                  ₹{MONTHLY_PLAN_PRICE}
+                </span>
+              )}
+              ₹{finalPrice}
+              <span className="text-sm font-medium text-zinc-400"> / month</span>
+            </p>
+            <p className="text-[11px] text-emerald-400 font-semibold mt-0.5">
+              {isFullFreePromo
+                ? 'Free with Promo Code'
+                : appliedPromo
+                ? `Discount applied: -₹${discountAmount}`
+                : '30 Days Full Access'}
+            </p>
           </div>
           <div className="text-right text-xs text-zinc-300 space-y-1">
             <p className="flex items-center gap-1 justify-end"><Check className="w-3.5 h-3.5 text-emerald-400" /> All Pro Movies</p>
@@ -921,31 +1043,77 @@ const SubscriptionModal = ({ isOpen, onClose, currentUser, subStatus, subDaysLef
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-3">
-            <div className="rounded-xl bg-zinc-900 border border-zinc-800 p-3.5 space-y-2 text-xs">
-              <p className="text-zinc-300">Pay <strong className="text-white">₹{MONTHLY_PLAN_PRICE}</strong> to UPI ID:</p>
-              <div className="flex items-center justify-between bg-black/60 px-3 py-2 rounded-lg border border-zinc-800">
-                <span className="font-mono font-bold text-amber-400">{UPI_ID}</span>
-                <button type="button" onClick={() => navigator.clipboard?.writeText(UPI_ID)} className="text-zinc-400 hover:text-white flex items-center gap-1">
-                  <Copy className="w-3.5 h-3.5" /> Copy
+            {/* Promo Code Input */}
+            <div className="space-y-1.5">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={promoInput}
+                  onChange={(e) => {
+                    setPromoInput(e.target.value.toUpperCase());
+                    if (!e.target.value.trim()) {
+                      setAppliedPromo(null);
+                      setPromoMsg('');
+                    }
+                  }}
+                  placeholder="Have a promo code? (Optional)"
+                  className="flex-1 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-white uppercase outline-none focus:border-amber-400"
+                />
+                <button
+                  type="button"
+                  onClick={handleApplyPromo}
+                  className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-white transition"
+                >
+                  Apply
                 </button>
               </div>
-              <p className="text-zinc-400">Then paste your 12-digit UTR / Reference ID below:</p>
+              {promoMsg && (
+                <p className={`text-[11px] font-semibold ${appliedPromo ? 'text-emerald-400' : 'text-red-400'}`}>
+                  {promoMsg}
+                </p>
+              )}
             </div>
-            <input
-              type="text"
-              required
-              value={utr}
-              onChange={(e) => setUtr(e.target.value)}
-              placeholder="Enter 12-digit UTR / Ref ID"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-sm text-white outline-none focus:border-[#E50914]"
-            />
+
+            {!isFullFreePromo ? (
+              <>
+                <div className="rounded-xl bg-zinc-900 border border-zinc-800 p-3.5 space-y-2 text-xs">
+                  <p className="text-zinc-300">Pay <strong className="text-white">₹{finalPrice}</strong> to UPI ID:</p>
+                  <div className="flex items-center justify-between bg-black/60 px-3 py-2 rounded-lg border border-zinc-800">
+                    <span className="font-mono font-bold text-amber-400">{UPI_ID}</span>
+                    <button type="button" onClick={() => navigator.clipboard?.writeText(UPI_ID)} className="text-zinc-400 hover:text-white flex items-center gap-1">
+                      <Copy className="w-3.5 h-3.5" /> Copy
+                    </button>
+                  </div>
+                  <p className="text-zinc-400">Then paste your 12-digit UTR / Reference ID below:</p>
+                </div>
+                <input
+                  type="text"
+                  required
+                  value={utr}
+                  onChange={(e) => setUtr(e.target.value)}
+                  placeholder="Enter 12-digit UTR / Ref ID"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-sm text-white outline-none focus:border-[#E50914]"
+                />
+              </>
+            ) : (
+              <div className="rounded-xl bg-emerald-500/15 border border-emerald-500/30 p-3 text-xs text-emerald-300 font-semibold text-center">
+                No payment required! Click below to activate your 30-day plan immediately.
+              </div>
+            )}
+
             {msg && <p className="text-xs text-emerald-400 font-medium">{msg}</p>}
             <button
               type="submit"
               disabled={submitting || !currentUser}
               className="w-full py-2.5 rounded-xl bg-[#E50914] hover:bg-red-700 disabled:opacity-60 text-white font-bold text-sm transition"
             >
-              {submitting ? 'Submitting...' : !currentUser ? 'Sign In First to Subscribe' : 'Submit Payment UTR'}
+              {submitting
+                ? 'Please wait...'
+                : !currentUser
+                ? 'Sign In First to Subscribe'
+                : isFullFreePromo
+                ? 'Activate Free with Promo'
+                : `Submit Payment UTR (₹${finalPrice})`}
             </button>
           </form>
         )}
@@ -1901,6 +2069,10 @@ export default function App() {
   const [subRequests, setSubRequests] = useState([]);
   const [loadingSubRequests, setLoadingSubRequests] = useState(false);
   const [editSubDaysMap, setEditSubDaysMap] = useState({});
+  const [promoCodes, setPromoCodes] = useState([]);
+  const [newPromoCode, setNewPromoCode] = useState('');
+  const [newPromoDiscount, setNewPromoDiscount] = useState('50');
+  const [promoSaveMsg, setPromoSaveMsg] = useState('');
   const [showSubModal, setShowSubModal] = useState(false);
   const [subStatus, setSubStatus] = useState('none');
   const [subExpiry, setSubExpiry] = useState(0);
@@ -2072,6 +2244,10 @@ export default function App() {
           localStorage.setItem('cineplay_proxy', doc.proxyUrl);
         } catch {}
       }
+      const promos = await fbListPromoCodes(token).catch(() => []);
+      if (!cancelled && Array.isArray(promos)) {
+        setPromoCodes(promos);
+      }
     };
 
     syncCatalog();
@@ -2233,7 +2409,33 @@ export default function App() {
     setTimeout(() => setSaveSettingsMsg(''), 3000);
   };
 
-  const handleSubmitSubUtr = async (utrRef) => {
+  const handleAddPromoCode = async (e) => {
+    e.preventDefault();
+    const cleanCode = newPromoCode.trim().toUpperCase().replace(/\s+/g, '');
+    const discount = Math.max(1, Math.min(MONTHLY_PLAN_PRICE, Number(newPromoDiscount) || 0));
+    if (!cleanCode) return;
+    const session = getSavedSession();
+    const token = safeText(session?.idToken);
+    const ok = await fbSavePromoCode({ code: cleanCode, discount, active: true }, token);
+    if (ok) {
+      setPromoCodes((prev) => [
+        { code: cleanCode, discount, active: true, updatedAt: Date.now() },
+        ...prev.filter((p) => p.code !== cleanCode)
+      ]);
+      setNewPromoCode('');
+      setPromoSaveMsg(`Saved promo ${cleanCode} (-₹${discount})!`);
+      setTimeout(() => setPromoSaveMsg(''), 3000);
+    }
+  };
+
+  const handleDeletePromoCode = async (code) => {
+    const session = getSavedSession();
+    const token = safeText(session?.idToken);
+    setPromoCodes((prev) => prev.filter((p) => p.code !== code));
+    await fbDeletePromoCode(code, token);
+  };
+
+  const handleSubmitSubUtr = async (utrRef, paidAmount = MONTHLY_PLAN_PRICE, promoCodeUsed = '') => {
     const session = getSavedSession();
     const uid = safeText(currentUser?.id || session?.id);
     const token = safeText(session?.idToken);
@@ -2243,8 +2445,8 @@ export default function App() {
       uid,
       userName: safeText(currentUser?.name || session?.name || 'User'),
       userEmail: safeText(currentUser?.email || session?.email),
-      amount: MONTHLY_PLAN_PRICE,
-      utrRef,
+      amount: Number(paidAmount),
+      utrRef: promoCodeUsed ? `${utrRef} (Promo: ${promoCodeUsed})` : utrRef,
       status: 'pending',
       expiry: 0,
       updatedAt: Date.now()
@@ -2252,11 +2454,39 @@ export default function App() {
     await fbSetFirestoreDoc(`artifacts/${appId}/subscription_requests/${encodeURIComponent(docId)}`, payload, token);
     await fbSetFirestoreDoc(
       `artifacts/${appId}/users/${uid}/subscription/info`,
-      { status: 'pending', utrRef, expiry: 0, updatedAt: Date.now() },
+      { status: 'pending', utrRef: payload.utrRef, expiry: 0, updatedAt: Date.now() },
       token
     );
     setSubStatus('pending');
     setSubExpiry(0);
+    setSubRequests((prev) => [{ docId, ...payload }, ...prev.filter((r) => r.docId !== docId)]);
+  };
+
+  const handleActivateFreePromo = async (promoCodeUsed) => {
+    const session = getSavedSession();
+    const uid = safeText(currentUser?.id || session?.id);
+    const token = safeText(session?.idToken);
+    if (!uid) throw new Error('NOT_SIGNED_IN');
+    const docId = `sub_${uid}`;
+    const expiry = Date.now() + MONTHLY_PLAN_DAYS * 24 * 60 * 60 * 1000;
+    const payload = {
+      uid,
+      userName: safeText(currentUser?.name || session?.name || 'User'),
+      userEmail: safeText(currentUser?.email || session?.email),
+      amount: 0,
+      utrRef: `PROMO:${promoCodeUsed}`,
+      status: 'approved',
+      expiry,
+      updatedAt: Date.now()
+    };
+    await fbSetFirestoreDoc(`artifacts/${appId}/subscription_requests/${encodeURIComponent(docId)}`, payload, token);
+    await fbSetFirestoreDoc(
+      `artifacts/${appId}/users/${uid}/subscription/info`,
+      payload,
+      token
+    );
+    setSubStatus('approved');
+    setSubExpiry(expiry);
     setSubRequests((prev) => [{ docId, ...payload }, ...prev.filter((r) => r.docId !== docId)]);
   };
 
@@ -3245,27 +3475,90 @@ export default function App() {
 
               {/* TAB 3: SETTINGS */}
               {adminTab === 'settings' && (
-                <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="text-xs font-semibold text-[#E50914] flex items-center gap-1.5">
-                      <LinkIcon className="w-3.5 h-3.5" /> Optional Cloudflare Worker Streaming Proxy URL
-                    </label>
-                    <button
-                      type="button"
-                      onClick={handleSaveAdminSettings}
-                      className="px-3 py-1 rounded-lg bg-[#E50914]/20 hover:bg-[#E50914]/30 text-[#E50914] text-xs font-semibold transition"
-                    >
-                      Save to Firebase
-                    </button>
+                <div className="space-y-6">
+                  <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-xs font-semibold text-[#E50914] flex items-center gap-1.5">
+                        <LinkIcon className="w-3.5 h-3.5" /> Optional Cloudflare Worker Streaming Proxy URL
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleSaveAdminSettings}
+                        className="px-3 py-1 rounded-lg bg-[#E50914]/20 hover:bg-[#E50914]/30 text-[#E50914] text-xs font-semibold transition"
+                      >
+                        Save to Firebase
+                      </button>
+                    </div>
+                    <input
+                      type="url"
+                      value={proxyUrl}
+                      onChange={(e) => setProxyUrl(e.target.value)}
+                      placeholder="https://your-worker.your-subdomain.workers.dev"
+                      className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white outline-none focus:border-[#E50914]"
+                    />
+                    {saveSettingsMsg && <p className="text-xs text-emerald-400 font-medium">{saveSettingsMsg}</p>}
                   </div>
-                  <input
-                    type="url"
-                    value={proxyUrl}
-                    onChange={(e) => setProxyUrl(e.target.value)}
-                    placeholder="https://your-worker.your-subdomain.workers.dev"
-                    className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-sm text-white outline-none focus:border-[#E50914]"
-                  />
-                  {saveSettingsMsg && <p className="text-xs text-emerald-400 font-medium">{saveSettingsMsg}</p>}
+
+                  {/* Promo Codes Manager */}
+                  <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-4">
+                    <div>
+                      <h3 className="text-sm font-bold text-white">Promo Codes (Firebase Synced)</h3>
+                      <p className="text-xs text-zinc-400">Create discount codes for the ₹{MONTHLY_PLAN_PRICE}/mo plan (e.g. ₹50 off → pay ₹49, or ₹99 off → 100% Free).</p>
+                    </div>
+                    <form onSubmit={handleAddPromoCode} className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        required
+                        placeholder="Code (e.g. SAVE50 or FREE99)"
+                        value={newPromoCode}
+                        onChange={(e) => setNewPromoCode(e.target.value.toUpperCase())}
+                        className="flex-1 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white uppercase outline-none focus:border-amber-400"
+                      />
+                      <input
+                        type="number"
+                        required
+                        min="1"
+                        max={MONTHLY_PLAN_PRICE}
+                        placeholder="Discount ₹"
+                        value={newPromoDiscount}
+                        onChange={(e) => setNewPromoDiscount(e.target.value)}
+                        className="w-full sm:w-28 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white outline-none focus:border-amber-400"
+                      />
+                      <button
+                        type="submit"
+                        className="px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-black text-xs font-bold transition"
+                      >
+                        Add Code
+                      </button>
+                    </form>
+                    {promoSaveMsg && <p className="text-xs text-emerald-400 font-semibold">{promoSaveMsg}</p>}
+                    <div className="divide-y divide-zinc-900 border border-zinc-900 rounded-lg overflow-hidden">
+                      {promoCodes.length === 0 ? (
+                        <div className="p-3 text-xs text-zinc-400">No promo codes added yet.</div>
+                      ) : (
+                        promoCodes.map((p) => (
+                          <div key={p.code} className="p-3 flex items-center justify-between gap-3">
+                            <div>
+                              <span className="font-mono text-sm font-bold text-amber-400">{p.code}</span>
+                              <span className="text-xs text-zinc-400 ml-2">
+                                {p.discount >= MONTHLY_PLAN_PRICE
+                                  ? `₹${MONTHLY_PLAN_PRICE} off (100% FREE)`
+                                  : `₹${p.discount} off → pay ₹${MONTHLY_PLAN_PRICE - p.discount}`}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleDeletePromoCode(p.code)}
+                              className="p-1.5 rounded-lg bg-zinc-900 hover:bg-red-900 text-red-400 transition"
+                              title="Delete Promo Code"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -3295,7 +3588,9 @@ export default function App() {
         subStatus={subStatus}
         subDaysLeft={subDaysLeft}
         subExpiry={subExpiry}
+        promoCodes={promoCodes}
         onSubmitUtr={handleSubmitSubUtr}
+        onActivateFreePromo={handleActivateFreePromo}
       />
       {playingData && (
         <VideoPlayerModal
