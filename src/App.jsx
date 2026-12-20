@@ -200,6 +200,35 @@ const fbListAllSubRequests = async (idToken) => {
   if (!res.ok) return [];
   const data = await res.json();
   return (data.documents || []).map((d) => {
+    const docId = d.name.split('/').pop();
+    const f = d.fields || {};
+    return {
+      docId,
+      uid: safeText(f.uid?.stringValue),
+      userName: safeText(f.userName?.stringValue || 'User'),
+      userEmail: safeText(f.userEmail?.stringValue),
+      amount: Number(f.amount?.integerValue ?? f.amount?.doubleValue ?? MONTHLY_PLAN_PRICE),
+      utrRef: safeText(f.utrRef?.stringValue),
+      status: safeText(f.status?.stringValue || 'pending'),
+      expiry: Number(f.expiry?.integerValue ?? f.expiry?.doubleValue ?? 0),
+      updatedAt: Number(f.updatedAt?.integerValue ?? f.updatedAt?.doubleValue ?? 0)
+    };
+  });
+};
+
+const fbListPromoCodes = async (idToken) => {
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId
+  )}/databases/(default)/documents/artifacts/${encodeURIComponent(appId)}/public/data/promo_codes`;
+  let res = await fetch(url, {
+    headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
+  });
+  if (!res.ok && idToken) {
+    res = await fetch(url);
+  }
+  if (!res.ok) return [];
+  const data = await res.json();
+  return (data.documents || []).map((d) => {
     const f = d.fields || {};
     const code = safeText(f.code?.stringValue || d.name.split('/').pop()).toUpperCase();
     return {
@@ -207,6 +236,145 @@ const fbListAllSubRequests = async (idToken) => {
       discount: Number(f.discount?.integerValue ?? f.discount?.doubleValue ?? 0),
       active: f.active?.booleanValue ?? true,
       updatedAt: Number(f.updatedAt?.integerValue ?? f.updatedAt?.doubleValue ?? 0)
+    };
+  });
+};
+
+const fbListMoviesCatalog = async (idToken) => {
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId
+  )}/databases/(default)/documents/artifacts/${encodeURIComponent(appId)}/public/data/movies`;
+  let res = await fetch(url, {
+    headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
+  });
+  if (!res.ok && idToken) {
+    res = await fetch(url);
+  }
+  if (!res.ok) return null;
+  const data = await res.json();
+  if (!data.documents) return [];
+  return data.documents.map((d) => {
+    const f = d.fields || {};
+    const parseJson = (str, fallback) => {
+      try {
+        return JSON.parse(str || '');
+      } catch {
+        return fallback;
+      }
+    };
+    return {
+      id: safeText(f.id?.stringValue || d.name.split('/').pop()),
+      title: safeText(f.title?.stringValue),
+      type: safeText(f.type?.stringValue || 'Movie'),
+      description: safeText(f.description?.stringValue),
+      poster: safeText(f.poster?.stringValue),
+      backdrop: safeText(f.backdrop?.stringValue),
+      logo: safeText(f.logo?.stringValue),
+      trailerUrl: safeText(f.trailerUrl?.stringValue),
+      year: Number(f.year?.integerValue ?? f.year?.doubleValue ?? 2025),
+      language: safeText(f.language?.stringValue || 'Telugu'),
+      genre: safeText(f.genre?.stringValue || 'Action'),
+      rating: Number(f.rating?.doubleValue ?? f.rating?.integerValue ?? 8.0),
+      cast: safeText(f.cast?.stringValue),
+      featured: Boolean(f.featured?.booleanValue),
+      trending: Boolean(f.trending?.booleanValue),
+      upcoming: Boolean(f.upcoming?.booleanValue),
+      releaseDate: safeText(f.releaseDate?.stringValue),
+      isFree: Boolean(f.isFree?.booleanValue),
+      enabled: f.enabled?.booleanValue !== false,
+      sortOrder: Number(f.sortOrder?.integerValue ?? f.sortOrder?.doubleValue ?? 9999),
+      updatedAt: Number(f.updatedAt?.integerValue ?? f.updatedAt?.doubleValue ?? 0),
+      sources: parseJson(f.sourcesJson?.stringValue, []),
+      subtitles: parseJson(f.subtitlesJson?.stringValue, []),
+      seasons: parseJson(f.seasonsJson?.stringValue, [])
+    };
+  });
+};
+
+const fbSaveMovieCatalogDoc = async (movie, idToken) => {
+  return fbSetFirestoreDoc(
+    `artifacts/${appId}/public/data/movies/${encodeURIComponent(movie.id)}`,
+    {
+      id: safeText(movie.id),
+      title: safeText(movie.title),
+      type: safeText(movie.type || 'Movie'),
+      description: safeText(movie.description),
+      poster: safeText(movie.poster),
+      backdrop: safeText(movie.backdrop),
+      logo: safeText(movie.logo),
+      trailerUrl: safeText(movie.trailerUrl),
+      year: Number(movie.year) || 2025,
+      language: safeText(movie.language || 'Telugu'),
+      genre: safeText(movie.genre || 'Action'),
+      rating: Number(movie.rating) || 8.0,
+      cast: safeText(movie.cast),
+      featured: Boolean(movie.featured),
+      trending: Boolean(movie.trending),
+      upcoming: Boolean(movie.upcoming),
+      releaseDate: safeText(movie.releaseDate),
+      isFree: Boolean(movie.isFree),
+      enabled: movie.enabled !== false,
+      sortOrder: Number(movie.sortOrder ?? 9999),
+      updatedAt: Date.now(),
+      sourcesJson: JSON.stringify(movie.sources || []),
+      subtitlesJson: JSON.stringify(movie.subtitles || []),
+      seasonsJson: JSON.stringify(movie.seasons || [])
+    },
+    idToken
+  );
+};
+
+const fbDeleteMovieCatalogDoc = async (movieId, idToken) => {
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId
+  )}/databases/(default)/documents/artifacts/${encodeURIComponent(appId)}/public/data/movies/${encodeURIComponent(movieId)}`;
+  await fetch(url, {
+    method: 'DELETE',
+    headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
+  }).catch(() => {});
+};
+
+const fbSaveProgress = async (uid, idToken, key, time, duration = 0) => {
+  if (!uid || !key) return;
+  await fbSetFirestoreDoc(
+    `artifacts/${appId}/users/${encodeURIComponent(uid)}/progress/${encodeURIComponent(key)}`,
+    {
+      key,
+      time: Number(time) || 0,
+      duration: Number(duration) || 0,
+      updatedAt: Date.now()
+    },
+    idToken
+  );
+};
+
+const fbGetProgress = async (uid, idToken, key) => {
+  if (!uid || !key) return 0;
+  const doc = await fbGetFirestoreDoc(
+    `artifacts/${appId}/users/${encodeURIComponent(uid)}/progress/${encodeURIComponent(key)}`,
+    idToken
+  );
+  return Number(doc?.time || 0);
+};
+
+const fbListProgress = async (uid, idToken) => {
+  if (!uid) return [];
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    firebaseConfig.projectId
+  )}/databases/(default)/documents/artifacts/${encodeURIComponent(appId)}/users/${encodeURIComponent(uid)}/progress`;
+  let res = await fetch(url, {
+    headers: idToken ? { Authorization: `Bearer ${idToken}` } : {}
+  });
+  if (!res.ok && idToken) {
+    res = await fetch(url);
+  }
+  if (!res.ok) return [];
+  const data = await res.json();
+  return (data.documents || []).map((d) => {
+    const f = d.fields || {};
+    return {
+      key: safeText(f.key?.stringValue || d.name.split('/').pop()),
+      time: Number(f.time?.doubleValue ?? f.time?.integerValue ?? 0)
     };
   });
 };
